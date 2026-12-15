@@ -1,0 +1,39 @@
+{
+  "target_language": "vi",
+  "voice_mode": "clone_always",
+  "fixed_voice": "Tina",
+  "speaker_detection_threshold": 0.5,
+  "silence_duration_ms": 1500,
+  "input_device": null,
+  "output_device": null,
+  "audio_catchup_enabled": true,
+  "max_queue_ms_before_trim": 1200,
+  "max_queue_ms_before_speedup": 3200,
+  "subtitle": {
+    "mode": "bilingual",
+    "layout": "vertical_9_16",
+    "show_speaker_badge": true,
+    "font_size_vi": 34,
+    "font_size_zh": 22,
+    "bottom_margin_px": 240,
+    "max_lines": 3,
+    "bg_opacity": 0.72,
+    "text_color_vi": "#FFFFFF",
+    "text_color_zh": "#FFE082"
+  },
+  "obs": {
+    "enabled": false,
+    "host": "127.0.0.1",
+    "port": 4455,
+    "password": "",
+    "control_stream": false,
+    "source_record_dir": "",
+    "main_record_dir": "",
+    "auto_remux_to_mp4": true,
+    "delete_mkv_after_remux": false
+  },
+  "archive": {
+    "root_dir": "./recordings",
+    "save_audio_backup_wav": true
+  }
+}

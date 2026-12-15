@@ -1,0 +1,30 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+env/
+
+# Local secrets & runtime data
+.env
+.env.local
+recordings/
+logs/
+*.mkv
+*.mp4
+*.wav
+*.pcm
+*.srt
+
+# Build & Packaging outputs
+build/
+dist/
+packaging/bin/
+*.spec.bak
+
+# OS & IDE
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

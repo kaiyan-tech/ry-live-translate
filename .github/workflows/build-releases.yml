@@ -1,0 +1,69 @@
+name: Build Cross-Platform Releases
+
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+jobs:
+  build-windows:
+    name: Windows 10/11 (x64 绿色版 + 安装版)
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Build Windows Portable Zip & Installer Exe
+        shell: pwsh
+        run: .\packaging\build_windows.ps1
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ry-live-translate-windows-x64
+          path: |
+            dist/*Windows-x64*.zip
+            dist/*Windows-x64*.exe
+
+  build-macos:
+    name: macOS (${{ matrix.arch_label }} 绿色版 + DMG 安装包)
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-15
+            arch_label: AppleSilicon-arm64
+          - os: macos-15-intel
+            arch_label: Intel-x86_64
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Build macOS App, Zip & DMG
+        run: |
+          chmod +x packaging/build_mac.sh
+          ./packaging/build_mac.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ry-live-translate-macos-${{ matrix.arch_label }}
+          path: |
+            dist/*macOS*.zip
+            dist/*macOS*.dmg
+
+  publish-release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [build-windows, build-macos]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: release-assets
+          merge-multiple: true
+      - uses: softprops/action-gh-release@v2
+        with:
+          files: release-assets/*

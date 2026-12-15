@@ -1,0 +1,762 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>瑞鹰直播越南语同传</title>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --card: #1e293b;
+      --card2: #0b1220;
+      --border: #334155;
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+      --primary: #2563eb;
+      --green: #16a34a;
+      --red: #dc2626;
+      --amber: #d97706;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+      font-size: 14px;
+      line-height: 1.5;
+    }
+    .wrap { max-width: 1120px; margin: 0 auto; padding: 20px 20px 44px; }
+    header {
+      display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px;
+      background: var(--card); border: 1px solid var(--border); border-radius: 14px; padding: 14px 20px;
+      margin-bottom: 16px;
+    }
+    h1 { font-size: 18px; margin: 0; display: flex; align-items: center; gap: 10px; }
+    .badge {
+      display: inline-flex; align-items: center; gap: 6px; padding: 3px 11px;
+      border-radius: 999px; font-size: 12px; font-weight: 600; background: #334155; color: #e2e8f0;
+    }
+    .badge.ok { background: rgba(22, 163, 74, 0.22); color: #86efac; border: 1px solid rgba(22,163,74,.45); }
+    .badge.warn { background: rgba(217, 119, 6, 0.22); color: #fcd34d; border: 1px solid rgba(217,119,6,.45); }
+    .badge.err { background: rgba(220, 38, 38, 0.22); color: #fca5a5; border: 1px solid rgba(220,38,38,.45); }
+    .metrics { display: flex; flex-wrap: wrap; gap: 18px; font-size: 13px; color: var(--muted); }
+    .metrics strong { color: var(--text); font-size: 14px; }
+
+    .grid-top { display: grid; grid-template-columns: 1.05fr 1fr; gap: 16px; margin-bottom: 16px; }
+    @media (max-width: 880px) { .grid-top { grid-template-columns: 1fr; } }
+
+    .card {
+      background: var(--card); border: 1px solid var(--border); border-radius: 14px; padding: 18px 20px;
+    }
+    .card h2 {
+      font-size: 15px; margin: 0 0 14px; display: flex; justify-content: space-between; align-items: center;
+    }
+
+    .row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-bottom: 10px; }
+    label { font-size: 13px; color: var(--muted); display: block; margin-bottom: 5px; }
+    input[type="text"], input[type="password"], input[type="number"], select, textarea {
+      width: 100%; background: var(--card2); color: var(--text); border: 1px solid var(--border);
+      border-radius: 8px; padding: 9px 11px; font-size: 13px; outline: none;
+    }
+    input:focus, select:focus, textarea:focus { border-color: var(--primary); }
+
+    .btn {
+      border: none; border-radius: 9px; padding: 9px 16px; font-size: 13px; font-weight: 600;
+      cursor: pointer; color: #fff; background: #334155; transition: opacity .15s;
+    }
+    .btn:hover { opacity: 0.9; }
+    .btn:disabled { opacity: 0.42; cursor: not-allowed; }
+    .btn-green { background: var(--green); }
+    .btn-blue { background: var(--primary); }
+    .btn-red { background: var(--red); }
+    .btn-amber { background: var(--amber); }
+
+    .meter-wrap { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 14px; }
+    .meter-bar { height: 10px; background: var(--card2); border-radius: 999px; overflow: hidden; border: 1px solid var(--border); }
+    .meter-fill { height: 100%; width: 0%; background: linear-gradient(90deg, #22c55e, #eab308, #ef4444); transition: width 0.12s linear; }
+
+    .sub-feed {
+      height: 236px; overflow-y: auto; background: var(--card2); border: 1px solid var(--border);
+      border-radius: 10px; padding: 12px; display: flex; flex-direction: column; gap: 8px;
+    }
+    .sub-item { background: rgba(30, 41, 59, 0.78); border-radius: 8px; padding: 8px 11px; border-left: 3px solid #3b82f6; }
+    .sub-item.live { border-left-color: #22c55e; background: rgba(22, 163, 74, 0.12); }
+    .sub-vi { font-weight: 600; color: #fff; font-size: 14px; }
+    .sub-zh { color: #fde68a; font-size: 12px; margin-top: 2px; }
+
+    .tabs { display: flex; gap: 8px; margin-bottom: 12px; flex-wrap: wrap; }
+    .tab {
+      padding: 8px 16px; border-radius: 9px; background: var(--card); border: 1px solid var(--border);
+      color: var(--muted); cursor: pointer; font-weight: 600; font-size: 13px;
+    }
+    .tab.active { background: var(--primary); color: #fff; border-color: var(--primary); }
+    .panel { display: none; }
+    .panel.active { display: block; }
+
+    .form-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 14px; }
+    .hint { font-size: 12px; color: var(--muted); margin-top: 4px; }
+    .error-banner {
+      display: none; background: rgba(220, 38, 38, 0.16); border: 1px solid rgba(220, 38, 38, 0.5);
+      color: #fecaca; padding: 10px 14px; border-radius: 9px; margin-bottom: 14px; font-size: 13px;
+    }
+    details {
+      margin-top: 18px; border-top: 1px solid var(--border); padding-top: 14px;
+    }
+    summary {
+      cursor: pointer; color: var(--muted); font-size: 13px; font-weight: 600; user-select: none;
+    }
+    summary:hover { color: var(--text); }
+    table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    th, td { border-bottom: 1px solid var(--border); padding: 9px 6px; text-align: left; }
+    th { color: var(--muted); font-weight: 600; }
+    .file-pill {
+      display: inline-block; background: var(--card2); border: 1px solid var(--border);
+      padding: 2px 7px; border-radius: 6px; font-size: 12px; margin: 2px 4px 2px 0; color: #cbd5e1;
+    }
+  </style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div>
+      <h1>
+        瑞鹰直播越南语同传
+        <span id="stateBadge" class="badge">就绪</span>
+      </h1>
+      <div class="hint" id="statusMessage">准备就绪，开播前建议先点「试音测试」确认声音和字幕正常。</div>
+    </div>
+    <div class="metrics">
+      <div>已播时长：<strong id="mDuration">00:00</strong></div>
+      <div>已翻译：<strong id="mSubs">0 句</strong></div>
+    </div>
+  </header>
+
+  <div id="errorBanner" class="error-banner"></div>
+  <div id="setupBanner" class="error-banner" style="background:rgba(37,99,235,.18);border-color:rgba(37,99,235,.55);color:#dbeafe;">
+    首次使用请先填写服务授权密钥（API-Key）：
+    <div class="row" style="margin-top:8px;margin-bottom:0;">
+      <input type="password" id="quickApiKey" placeholder="粘贴 API-Key（sk-...）" style="max-width:360px;" />
+      <button class="btn btn-blue" onclick="saveQuickKey()">保存并启用</button>
+    </div>
+  </div>
+
+  <div class="grid-top">
+    <div class="card">
+      <h2>直播控制</h2>
+      <div style="margin-bottom: 14px;">
+        <label>本次直播主题</label>
+        <input type="text" id="liveTitle" placeholder="例如：有机硅树脂重塑面料柔挺弹感" />
+      </div>
+      <div class="row">
+        <button class="btn btn-green" id="btnStartLive" onclick="startSession('live')">▶ 开始直播与双录</button>
+        <button class="btn btn-blue" id="btnRehearsal" onclick="startSession('rehearsal')">🎙 试音测试</button>
+        <button class="btn btn-red" id="btnStop" onclick="stopSession()" disabled>⏹ 结束直播</button>
+      </div>
+      <div class="row" style="margin-top: 12px;">
+        <button class="btn" onclick="copySubtitleUrl()">复制字幕链接</button>
+        <button class="btn" onclick="window.open('/subtitle?preview=1', '_blank', 'width=430,height=760')">预览字幕效果</button>
+        <button class="btn" onclick="openFolder()">打开录像文件夹</button>
+      </div>
+
+      <div class="meter-wrap">
+        <div>
+          <label>主播麦克风声音</label>
+          <div class="meter-bar"><div class="meter-fill" id="meterIn"></div></div>
+        </div>
+        <div>
+          <label>越南语配音输出</label>
+          <div class="meter-bar"><div class="meter-fill" id="meterOut"></div></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>实时字幕预览</h2>
+      <div class="sub-feed" id="subFeed">
+        <div class="hint">开播或试音后，实时中文与越南语字幕会在这里同步显示...</div>
+      </div>
+    </div>
+  </div>
+
+  <div class="tabs">
+    <div class="tab active" onclick="switchTab('audio', this)">设备与声音</div>
+    <div class="tab" onclick="switchTab('subtitle', this)">字幕样式</div>
+    <div class="tab" onclick="switchTab('glossary', this)">印染术语词库 (<span id="glossaryCount">0</span>)</div>
+    <div class="tab" onclick="switchTab('archives', this)">录像与归档</div>
+  </div>
+
+  <!-- Tab 1: Audio & Voice -->
+  <div id="tab-audio" class="card panel active">
+    <h2>设备与声音设置 <button class="btn btn-blue" onclick="saveAllSettings()">保存设置</button></h2>
+    <div class="form-grid">
+      <div>
+        <label>主播麦克风（无线领夹麦）</label>
+        <select id="inputDevice"></select>
+        <div class="hint">选择现场老师佩戴的无线麦克风。</div>
+      </div>
+      <div>
+        <label>越南语配音输出声卡</label>
+        <select id="outputDevice"></select>
+        <div class="hint">推流时请选择带「虚拟声卡推荐」标记的通道。</div>
+      </div>
+      <div>
+        <label>配音音色</label>
+        <select id="voiceMode" onchange="toggleFixedVoice()">
+          <option value="clone_always">跟随主播原声音色（双人同台推荐）</option>
+          <option value="clone_once">跟随主播原声音色（单人主播）</option>
+          <option value="fixed">固定播音员音色</option>
+        </select>
+      </div>
+      <div id="fixedVoiceWrap" style="display: none;">
+        <label>固定播音员名称</label>
+        <input type="text" id="fixedVoice" value="Tina" />
+      </div>
+      <div>
+        <label>翻译目标语言</label>
+        <select id="targetLanguage">
+          <option value="vi">越南语</option>
+          <option value="en">英语</option>
+          <option value="th">泰语</option>
+          <option value="id">印尼语</option>
+        </select>
+      </div>
+    </div>
+
+    <details>
+      <summary>高级：用本地录像试跑测试（不占正式直播）</summary>
+      <div class="row" style="margin-top: 12px;">
+        <div style="flex: 1; min-width: 300px;">
+          <label>本机音视频文件路径</label>
+          <input type="text" id="simFilePath" placeholder="粘贴本机 .mp4 / .wav / .mp3 文件路径" />
+        </div>
+        <div style="width: 140px;">
+          <label>试跑时长（秒）</label>
+          <input type="number" id="simMaxSeconds" placeholder="留空=全部" />
+        </div>
+        <div style="align-self: flex-end;">
+          <button class="btn btn-amber" onclick="startFileSim()">▶ 开始试跑</button>
+        </div>
+      </div>
+    </details>
+  </div>
+
+  <!-- Tab 2: Subtitle Style -->
+  <div id="tab-subtitle" class="card panel">
+    <h2>字幕样式（修改后实时生效） <button class="btn btn-blue" onclick="saveAllSettings()">保存样式</button></h2>
+    <div class="form-grid">
+      <div>
+        <label>字幕显示内容</label>
+        <select id="subMode" onchange="saveAllSettings()">
+          <option value="bilingual">中越双语（上越下中）</option>
+          <option value="vi_only">仅显示越南语</option>
+        </select>
+      </div>
+      <div>
+        <label>直播画面方向</label>
+        <select id="subLayout" onchange="applyLayoutPreset()">
+          <option value="vertical_9_16">竖屏（微信视频号，自动避开底部评论区）</option>
+          <option value="horizontal_16_9">横屏</option>
+        </select>
+      </div>
+      <div>
+        <label>讲师区分标签</label>
+        <select id="subSpeakerBadge" onchange="saveAllSettings()">
+          <option value="true">显示（双人同台推荐）</option>
+          <option value="false">隐藏</option>
+        </select>
+      </div>
+      <div>
+        <label>越南语字号</label>
+        <input type="number" id="subFontVi" min="16" max="72" onchange="saveAllSettings()" />
+      </div>
+      <div>
+        <label>中文字号</label>
+        <input type="number" id="subFontZh" min="12" max="54" onchange="saveAllSettings()" />
+      </div>
+      <div>
+        <label>字幕距底部高度</label>
+        <input type="number" id="subBottomMargin" min="0" max="900" step="10" onchange="saveAllSettings()" />
+        <div class="hint">竖屏建议 180~280，避免被评论区挡住。</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Tab 3: Glossary -->
+  <div id="tab-glossary" class="card panel">
+    <h2>
+      印染行业中越术语词库
+      <button class="btn btn-blue" onclick="saveGlossary()">保存词库</button>
+    </h2>
+    <div class="hint" style="margin-bottom: 10px;">
+      每行填写一条：<code>中文词 = 越南语译法</code>，保存后下次开播自动生效。
+    </div>
+    <textarea id="glossaryEditor" rows="15" style="font-family: ui-monospace, SFMono-Regular, Menlo, monospace;"></textarea>
+  </div>
+
+  <!-- Tab 4: Archives & Dual-record settings -->
+  <div id="tab-archives" class="card panel">
+    <h2>
+      本机历史直播归档
+      <div class="row" style="margin: 0;">
+        <button class="btn" onclick="loadArchives()">刷新</button>
+        <button class="btn btn-blue" onclick="openFolder()">打开录像文件夹</button>
+      </div>
+    </h2>
+    <table>
+      <thead>
+        <tr>
+          <th>场次时间 / 主题</th>
+          <th>时长 / 句数</th>
+          <th>已保存文件</th>
+          <th>操作</th>
+        </tr>
+      </thead>
+      <tbody id="archiveRows">
+        <tr><td colspan="4" class="hint">加载中...</td></tr>
+      </tbody>
+    </table>
+
+    <details>
+      <summary>双录联动与保存目录设置（技术人员首次配置）</summary>
+      <div style="margin-top: 14px;">
+        <div class="row" style="justify-content: space-between;">
+          <div id="obsProbeResult" class="hint"></div>
+          <div class="row" style="margin: 0;">
+            <button class="btn" onclick="testObs()">检测双录软件连接</button>
+            <button class="btn btn-blue" onclick="saveAllSettings()">保存配置</button>
+          </div>
+        </div>
+        <div class="form-grid" style="margin-top: 10px;">
+          <div>
+            <label>同传服务密钥（API-Key，已配置：<span id="credMasked">未配置</span>）</label>
+            <div class="row" style="margin-bottom:0;">
+              <input type="password" id="credApiKey" placeholder="输入新密钥后点保存（留空不修改）" style="flex:1;" />
+              <button class="btn btn-blue" onclick="saveCredentials()">更新密钥</button>
+            </div>
+          </div>
+          <div>
+            <label>自动联动 OBS 双录</label>
+            <select id="obsEnabled">
+              <option value="false">关闭（仅用微信视频号直播伴侣）</option>
+              <option value="true">开启（配合 OBS 自动双录并生成两份 MP4）</option>
+            </select>
+          </div>
+          <div>
+            <label>录像保存根目录（本机）</label>
+            <input type="text" id="archiveRootDir" />
+          </div>
+          <div>
+            <label>OBS 原视频输出目录（可选）</label>
+            <input type="text" id="obsSourceDir" placeholder="例如：D:\OBS_Raw" />
+          </div>
+          <div>
+            <label>OBS 主录像目录（留空自动读取）</label>
+            <input type="text" id="obsMainDir" placeholder="留空自动读取" />
+          </div>
+          <div>
+            <label>OBS 连接端口</label>
+            <input type="number" id="obsPort" value="4455" />
+          </div>
+          <div>
+            <label>OBS 连接密码（无密码留空）</label>
+            <input type="password" id="obsPassword" />
+          </div>
+          <div>
+            <label>停播自动转成 MP4</label>
+            <select id="obsAutoRemux">
+              <option value="true">开启（推荐）</option>
+              <option value="false">关闭</option>
+            </select>
+          </div>
+          <div>
+            <label>是否同时保存字幕文件 (.srt)</label>
+            <select id="saveSrtFiles">
+              <option value="false">否（默认，文件夹里只放两份成品视频）</option>
+              <option value="true">是（额外保存中越字幕文件）</option>
+            </select>
+          </div>
+        </div>
+      </div>
+    </details>
+  </div>
+</div>
+
+<script>
+  let currentSettings = null;
+  let currentDevices = { inputs: [], outputs: [] };
+
+  const today = new Date();
+  const ymd = `${today.getFullYear()}${String(today.getMonth()+1).padStart(2,'0')}${String(today.getDate()).padStart(2,'0')}`;
+  document.getElementById("liveTitle").value = `瑞鹰云课堂_越南语同传_${ymd}`;
+
+  function switchTab(name, el) {
+    document.querySelectorAll(".tab").forEach(t => t.classList.remove("active"));
+    document.querySelectorAll(".panel").forEach(p => p.classList.remove("active"));
+    el.classList.add("active");
+    document.getElementById(`tab-${name}`).classList.add("active");
+    if (name === "archives") loadArchives();
+  }
+
+  function toggleFixedVoice() {
+    const mode = document.getElementById("voiceMode").value;
+    document.getElementById("fixedVoiceWrap").style.display = mode === "fixed" ? "block" : "none";
+  }
+
+  function showError(msg) {
+    const b = document.getElementById("errorBanner");
+    if (!msg) { b.style.display = "none"; return; }
+    b.textContent = msg;
+    b.style.display = "block";
+  }
+
+  function fmtDur(sec) {
+    const s = Math.max(0, Math.floor(sec || 0));
+    const m = Math.floor(s / 60);
+    const r = s % 60;
+    return `${String(m).padStart(2,'0')}:${String(r).padStart(2,'0')}`;
+  }
+
+  function fmtSize(bytes) {
+    if (!bytes) return "0 B";
+    if (bytes > 1024 * 1024) return `${(bytes / 1024 / 1024).toFixed(1)} MB`;
+    if (bytes > 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+    return `${bytes} B`;
+  }
+
+  async function api(path, opts = {}) {
+    const res = await fetch(path, {
+      headers: { "Content-Type": "application/json" },
+      ...opts,
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.detail || "操作失败");
+    return data;
+  }
+
+  async function initData() {
+    const [devices, settings, glossary, creds] = await Promise.all([
+      api("/api/devices"),
+      api("/api/settings"),
+      api("/api/glossary"),
+      api("/api/credentials"),
+    ]);
+    currentDevices = devices;
+    currentSettings = settings;
+    renderDevices();
+    fillSettingsForm(settings);
+    renderGlossary(glossary);
+    renderCreds(creds);
+    await loadArchives();
+  }
+
+  function renderCreds(c) {
+    document.getElementById("credMasked").textContent = c.configured ? c.api_key_masked : "未配置";
+    document.getElementById("setupBanner").style.display = c.configured ? "none" : "block";
+  }
+
+  async function saveQuickKey() {
+    const key = document.getElementById("quickApiKey").value.trim();
+    if (!key) return showError("请先粘贴 API-Key");
+    try {
+      const c = await api("/api/credentials", { method: "PUT", body: JSON.stringify({ api_key: key }) });
+      document.getElementById("quickApiKey").value = "";
+      renderCreds(c);
+      showError("");
+      document.getElementById("statusMessage").textContent = "密钥已保存，现在可以直接开始试音或直播。";
+    } catch (e) {
+      showError("保存密钥失败：" + e.message);
+    }
+  }
+
+  async function saveCredentials() {
+    const key = document.getElementById("credApiKey").value.trim();
+    if (!key) return showError("请输入新的 API-Key");
+    try {
+      const c = await api("/api/credentials", { method: "PUT", body: JSON.stringify({ api_key: key }) });
+      document.getElementById("credApiKey").value = "";
+      renderCreds(c);
+      showError("");
+      document.getElementById("statusMessage").textContent = "服务密钥已更新。";
+    } catch (e) {
+      showError("更新密钥失败：" + e.message);
+    }
+  }
+
+  function renderDevices() {
+    const inSel = document.getElementById("inputDevice");
+    const outSel = document.getElementById("outputDevice");
+    inSel.innerHTML = `<option value="">系统默认麦克风</option>` +
+      currentDevices.inputs.map(d => `<option value="${d.index}">${d.name}${d.is_default ? "（默认）" : ""}</option>`).join("");
+    outSel.innerHTML = `<option value="">系统默认扬声器</option>` +
+      currentDevices.outputs.map(d => `<option value="${d.index}">${d.name}${d.is_virtual ? " ★虚拟声卡推荐" : ""}${d.is_default ? "（默认）" : ""}</option>`).join("");
+  }
+
+  function fillSettingsForm(s) {
+    document.getElementById("inputDevice").value = s.input_device ?? "";
+    document.getElementById("outputDevice").value = s.output_device ?? "";
+    document.getElementById("voiceMode").value = s.voice_mode;
+    document.getElementById("fixedVoice").value = s.fixed_voice;
+    document.getElementById("targetLanguage").value = s.target_language;
+    toggleFixedVoice();
+
+    document.getElementById("subMode").value = s.subtitle.mode;
+    document.getElementById("subLayout").value = s.subtitle.layout;
+    document.getElementById("subSpeakerBadge").value = String(s.subtitle.show_speaker_badge);
+    document.getElementById("subFontVi").value = s.subtitle.font_size_vi;
+    document.getElementById("subFontZh").value = s.subtitle.font_size_zh;
+    document.getElementById("subBottomMargin").value = s.subtitle.bottom_margin_px;
+
+    document.getElementById("obsEnabled").value = String(s.obs.enabled);
+    document.getElementById("obsPort").value = s.obs.port;
+    document.getElementById("obsPassword").value = s.obs.password || "";
+    document.getElementById("obsSourceDir").value = s.obs.source_record_dir || "";
+    document.getElementById("obsMainDir").value = s.obs.main_record_dir || "";
+    document.getElementById("obsAutoRemux").value = String(s.obs.auto_remux_to_mp4);
+
+    document.getElementById("archiveRootDir").value = s.archive.root_dir;
+    document.getElementById("saveSrtFiles").value = String(Boolean(s.archive.save_srt_files));
+  }
+
+  function applyLayoutPreset() {
+    const layout = document.getElementById("subLayout").value;
+    if (layout === "vertical_9_16") {
+      document.getElementById("subBottomMargin").value = 240;
+      document.getElementById("subFontVi").value = 34;
+    } else {
+      document.getElementById("subBottomMargin").value = 48;
+      document.getElementById("subFontVi").value = 38;
+    }
+    saveAllSettings();
+  }
+
+  async function saveAllSettings() {
+    const inVal = document.getElementById("inputDevice").value;
+    const outVal = document.getElementById("outputDevice").value;
+    const payload = {
+      ...currentSettings,
+      input_device: inVal === "" ? null : Number(inVal),
+      output_device: outVal === "" ? null : Number(outVal),
+      voice_mode: document.getElementById("voiceMode").value,
+      fixed_voice: document.getElementById("fixedVoice").value.trim() || "Tina",
+      target_language: document.getElementById("targetLanguage").value,
+      subtitle: {
+        ...currentSettings.subtitle,
+        mode: document.getElementById("subMode").value,
+        layout: document.getElementById("subLayout").value,
+        show_speaker_badge: document.getElementById("subSpeakerBadge").value === "true",
+        font_size_vi: Number(document.getElementById("subFontVi").value || 34),
+        font_size_zh: Number(document.getElementById("subFontZh").value || 22),
+        bottom_margin_px: Number(document.getElementById("subBottomMargin").value || 0),
+      },
+      obs: {
+        ...currentSettings.obs,
+        enabled: document.getElementById("obsEnabled").value === "true",
+        port: Number(document.getElementById("obsPort").value || 4455),
+        password: document.getElementById("obsPassword").value,
+        source_record_dir: document.getElementById("obsSourceDir").value.trim(),
+        main_record_dir: document.getElementById("obsMainDir").value.trim(),
+        auto_remux_to_mp4: document.getElementById("obsAutoRemux").value === "true",
+      },
+      archive: {
+        ...currentSettings.archive,
+        root_dir: document.getElementById("archiveRootDir").value.trim() || "./recordings",
+        save_srt_files: document.getElementById("saveSrtFiles").value === "true",
+        save_audio_backup_wav: false,
+      }
+    };
+    try {
+      currentSettings = await api("/api/settings", { method: "PUT", body: JSON.stringify(payload) });
+      showError("");
+      document.getElementById("statusMessage").textContent = "设置已保存。";
+    } catch (e) {
+      showError("保存失败：" + e.message);
+    }
+  }
+
+  function renderGlossary(g) {
+    const phrases = g.phrases || {};
+    const lines = Object.entries(phrases).map(([k, v]) => `${k} = ${v}`);
+    document.getElementById("glossaryEditor").value = lines.join("\n");
+    document.getElementById("glossaryCount").textContent = lines.length;
+  }
+
+  async function saveGlossary() {
+    const raw = document.getElementById("glossaryEditor").value;
+    const phrases = {};
+    for (const line of raw.split(/\r?\n/)) {
+      const trimmed = line.trim();
+      if (!trimmed || trimmed.startsWith("#")) continue;
+      const idx = trimmed.indexOf("=");
+      if (idx > 0) {
+        const k = trimmed.slice(0, idx).trim();
+        const v = trimmed.slice(idx + 1).trim();
+        if (k && v) phrases[k] = v;
+      }
+    }
+    try {
+      const saved = await api("/api/glossary", { method: "PUT", body: JSON.stringify({ phrases }) });
+      renderGlossary(saved);
+      showError("");
+      document.getElementById("statusMessage").textContent = `术语词库已保存（共 ${Object.keys(saved.phrases).length} 条）。`;
+    } catch (e) {
+      showError("保存词库失败：" + e.message);
+    }
+  }
+
+  async function startSession(mode) {
+    await saveAllSettings();
+    showError("");
+    const title = document.getElementById("liveTitle").value.trim() || "瑞鹰越南语同传直播";
+    try {
+      await api("/api/session/start", {
+        method: "POST",
+        body: JSON.stringify({ title, mode }),
+      });
+    } catch (e) {
+      showError("启动失败：" + e.message);
+    }
+  }
+
+  async function startFileSim() {
+    await saveAllSettings();
+    const simPath = document.getElementById("simFilePath").value.trim();
+    const maxSecRaw = document.getElementById("simMaxSeconds").value.trim();
+    if (!simPath) return showError("请先填写本机测试音视频文件路径。");
+    showError("");
+    try {
+      await api("/api/session/start", {
+        method: "POST",
+        body: JSON.stringify({
+          title: (document.getElementById("liveTitle").value.trim() || "试跑测试") + "_试跑",
+          mode: "file_sim",
+          sim_file_path: simPath,
+          sim_max_seconds: maxSecRaw ? Number(maxSecRaw) : null,
+        }),
+      });
+    } catch (e) {
+      showError("启动试跑失败：" + e.message);
+    }
+  }
+
+  async function stopSession() {
+    try {
+      await api("/api/session/stop", { method: "POST" });
+      await loadArchives();
+    } catch (e) {
+      showError("结束失败：" + e.message);
+    }
+  }
+
+  async function testObs() {
+    await saveAllSettings();
+    const el = document.getElementById("obsProbeResult");
+    el.textContent = "正在检测连接...";
+    const res = await api("/api/obs/test", { method: "POST" });
+    if (res.connected) {
+      el.innerHTML = `<span style="color:#86efac;">✅ 已连接 OBS（录像目录：${res.record_directory}）</span>`;
+    } else {
+      el.innerHTML = `<span style="color:#fca5a5;">未检测到 OBS 运行（如仅使用微信视频号直播伴侣，可保持关闭）</span>`;
+    }
+  }
+
+  async function openFolder(path = null) {
+    try {
+      await api("/api/archives/open-folder", { method: "POST", body: JSON.stringify({ path }) });
+    } catch (e) {
+      showError("打开目录失败：" + e.message);
+    }
+  }
+
+  function copySubtitleUrl() {
+    const url = `${location.origin}/subtitle`;
+    navigator.clipboard?.writeText(url);
+    document.getElementById("statusMessage").textContent = "字幕链接已复制，可直接粘贴到直播软件的浏览器/网页源中。";
+  }
+
+  async function loadArchives() {
+    const data = await api("/api/archives");
+    const tbody = document.getElementById("archiveRows");
+    if (!data.sessions || data.sessions.length === 0) {
+      tbody.innerHTML = `<tr><td colspan="4" class="hint">暂无归档记录</td></tr>`;
+      return;
+    }
+    tbody.innerHTML = data.sessions.map(s => {
+      const filesHtml = (s.files || []).map(f => `<span class="file-pill">${f.name} (${fmtSize(f.size_bytes)})</span>`).join("");
+      const dirEsc = (s.session_dir || "").replace(/\\/g, "\\\\").replace(/'/g, "\\'");
+      return `<tr>
+        <td><strong>${s.title || "-"}</strong><div class="hint">${s.started_at || ""}</div></td>
+        <td>${fmtDur(s.duration_seconds)} / ${s.subtitle_count || 0} 句</td>
+        <td>${filesHtml || "-"}</td>
+        <td><button class="btn" onclick="openFolder('${dirEsc}')">打开</button></td>
+      </tr>`;
+    }).join("");
+  }
+
+  function renderSubFeed(recent, active) {
+    const feed = document.getElementById("subFeed");
+    const items = (recent || []).map(x => `
+      <div class="sub-item">
+        <div class="sub-vi">[讲师 ${x.speaker_id || 1}] ${x.vi || ""}</div>
+        <div class="sub-zh">${x.zh || ""}</div>
+      </div>
+    `);
+    if (active && (active.vi || active.zh)) {
+      items.push(`
+        <div class="sub-item live">
+          <div class="sub-vi">[讲师 ${active.speaker_id || 1} · 实时] ${active.vi || "..."}</div>
+          <div class="sub-zh">${active.zh || ""}</div>
+        </div>
+      `);
+    }
+    if (items.length > 0) {
+      feed.innerHTML = items.join("");
+      feed.scrollTop = feed.scrollHeight;
+    }
+  }
+
+  function applyStatus(st) {
+    const running = st.state === "running" || st.state === "starting";
+    document.getElementById("btnStartLive").disabled = running;
+    document.getElementById("btnRehearsal").disabled = running;
+    document.getElementById("btnStop").disabled = !running;
+
+    const sb = document.getElementById("stateBadge");
+    const stateMap = {
+      idle: ["就绪", ""],
+      starting: ["准备中...", "warn"],
+      running: [st.mode === "rehearsal" ? "试音中" : "直播中", "ok"],
+      stopping: ["正在保存...", "warn"],
+      error: ["需要检查", "err"],
+    };
+    const [label, cls] = stateMap[st.state] || [st.state, ""];
+    sb.textContent = label;
+    sb.className = `badge ${cls}`;
+
+    if (st.status_message) {
+      document.getElementById("statusMessage").textContent = st.status_message;
+    }
+    document.getElementById("mDuration").textContent = fmtDur(st.duration_seconds);
+    document.getElementById("mSubs").textContent = `${st.subtitle_count ?? 0} 句`;
+    document.getElementById("meterIn").style.width = `${Math.min(100, Math.round((st.input_level || 0) * 100))}%`;
+    document.getElementById("meterOut").style.width = `${Math.min(100, Math.round((st.output_level || 0) * 100))}%`;
+
+    if (st.last_error) showError(st.last_error);
+    renderSubFeed(st.recent_subtitles, st.active_subtitle);
+  }
+
+  function connectDashboardWs() {
+    const proto = location.protocol === "https:" ? "wss" : "ws";
+    const ws = new WebSocket(`${proto}://${location.host}/ws/dashboard`);
+    ws.onmessage = (e) => {
+      const msg = JSON.parse(e.data);
+      if (msg.type === "status") applyStatus(msg.data);
+    };
+    ws.onclose = () => setTimeout(connectDashboardWs, 1500);
+    ws.onerror = () => ws.close();
+  }
+
+  initData().then(connectDashboardWs);
+</script>
+</body>
+</html>
