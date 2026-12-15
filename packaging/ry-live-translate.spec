@@ -109,8 +109,8 @@ if IS_MAC:
         info_plist={
             "CFBundleName": APP_NAME,
             "CFBundleDisplayName": APP_NAME,
-            "CFBundleShortVersionString": "1.0.1",
-            "CFBundleVersion": "1.0.1",
+            "CFBundleShortVersionString": "1.0.2",
+            "CFBundleVersion": "1.0.2",
             "NSHighResolutionCapable": True,
             "LSMinimumSystemVersion": "12.0",
             "NSMicrophoneUsageDescription": "瑞鹰直播越南语同传需要访问麦克风，用于采集主播中文声音并实时翻译为越南语。",

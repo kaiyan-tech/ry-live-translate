@@ -126,9 +126,10 @@
       </h1>
       <div class="hint" id="statusMessage">准备就绪，开播前建议先点「试音测试」确认声音和字幕正常。</div>
     </div>
-    <div class="metrics">
+    <div class="metrics" style="align-items: center;">
       <div>已播时长：<strong id="mDuration">00:00</strong></div>
       <div>已翻译：<strong id="mSubs">0 句</strong></div>
+      <button class="btn" id="btnQuitApp" style="display:none;padding:6px 12px;font-size:12px;" onclick="quitDesktopApp()">退出软件</button>
     </div>
   </header>
 
@@ -668,6 +669,28 @@
     }
   }
 
+  let isLiveRunning = false;
+
+  function checkDesktopMode() {
+    if (window.pywebview && window.pywebview.api && window.pywebview.api.quit_app) {
+      document.getElementById("btnQuitApp").style.display = "inline-block";
+    }
+  }
+  window.addEventListener("pywebviewready", checkDesktopMode);
+  setTimeout(checkDesktopMode, 500);
+
+  async function quitDesktopApp() {
+    if (isLiveRunning) {
+      if (!confirm("当前正在直播/试音中，退出将先自动停止并保存录像，确定彻底退出吗？")) {
+        return;
+      }
+      try { await api("/api/session/stop", { method: "POST" }); } catch (_) {}
+    }
+    if (window.pywebview && window.pywebview.api && window.pywebview.api.quit_app) {
+      window.pywebview.api.quit_app();
+    }
+  }
+
   function openSubtitlePreview() {
     if (window.pywebview && window.pywebview.api && window.pywebview.api.open_subtitle_preview) {
       window.pywebview.api.open_subtitle_preview();
@@ -744,6 +767,7 @@
 
   function applyStatus(st) {
     const running = st.state === "running" || st.state === "starting";
+    isLiveRunning = running;
     document.getElementById("btnStartLive").disabled = running;
     document.getElementById("btnRehearsal").disabled = running;
     document.getElementById("btnStop").disabled = !running;

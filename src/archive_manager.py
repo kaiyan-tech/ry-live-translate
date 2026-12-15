@@ -102,7 +102,7 @@ def compose_sim_videos(
 
     if has_srt and srt_path is not None:
         escaped_srt = _escape_ffmpeg_filter_path(srt_path)
-        style = "Fontsize=18,PrimaryColour=&H00FFFFFF,OutlineColour=&H00000000,BackColour=&H99000000,BorderStyle=4,Outline=1,MarginV=95,Alignment=2"
+        style = "Fontsize=9,PrimaryColour=&H00FFFFFF,OutlineColour=&H00000000,BackColour=&H90000000,BorderStyle=4,Outline=1,MarginL=16,MarginR=16,MarginV=48,Alignment=2"
         dub_cmd.extend(["-vf", f"subtitles=filename='{escaped_srt}':force_style='{style}'"])
         dub_cmd.extend(["-c:v", "libx264", "-preset", "veryfast", "-crf", "22"])
     else:

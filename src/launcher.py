@@ -77,10 +77,12 @@ def _wait_server_ready(host: str, port: int, timeout_s: float = 15.0) -> bool:
 
 
 class _DesktopApi:
-    """暴露给前端的桌面窗口原生桥接（独立弹窗预览字幕等）。"""
+    """暴露给前端的桌面窗口原生桥接（字幕预览小窗、最小化、彻底退出）。"""
 
     def __init__(self, base_url: str) -> None:
         self.base_url = base_url
+        self.main_window: object | None = None
+        self.allow_close: bool = False
 
     def open_subtitle_preview(self) -> bool:
         try:
@@ -97,6 +99,16 @@ class _DesktopApi:
         except Exception:
             webbrowser.open(f"{self.base_url}/subtitle?preview=1")
             return False
+
+    def quit_app(self) -> bool:
+        """由页面「退出软件」按钮触发，允许窗口关闭并安全停服。"""
+        self.allow_close = True
+        if self.main_window is not None:
+            try:
+                self.main_window.destroy()  # type: ignore[attr-defined]
+            except Exception:
+                pass
+        return True
 
 
 def main() -> None:
@@ -158,7 +170,7 @@ def main() -> None:
             import webview
 
             api_bridge = _DesktopApi(base_url)
-            webview.create_window(
+            main_win = webview.create_window(
                 APP_TITLE,
                 url=base_url,
                 width=1180,
@@ -166,9 +178,23 @@ def main() -> None:
                 min_size=(960, 640),
                 js_api=api_bridge,
             )
+            api_bridge.main_window = main_win
+
+            def _on_closing() -> bool:
+                # 点击窗口关闭按钮时默认最小化到任务栏/程序坞，防止直播中途误关断播
+                if not api_bridge.allow_close:
+                    logger.info("拦截窗口关闭，自动最小化到后台继续运行。")
+                    try:
+                        main_win.minimize()
+                    except Exception:
+                        pass
+                    return False
+                return True
+
+            main_win.events.closing += _on_closing
             logger.info("正在打开原生桌面窗口: %s", base_url)
             webview.start(debug=False)
-            logger.info("桌面窗口已关闭，正在安全停止后台服务...")
+            logger.info("桌面窗口已退出，正在安全停止后台服务...")
         except Exception as exc:
             logger.warning("无法打开原生桌面窗口，自动回退到系统浏览器: %s", exc)
             webbrowser.open(base_url)

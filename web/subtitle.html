@@ -153,10 +153,19 @@
         .replace(/>/g, "&gt;");
     }
 
+    function tailWindow(text, maxChars) {
+      const s = (text || "").trim();
+      if (s.length <= maxChars) return s;
+      // 优先保留最新说完的末尾句，避免长句滚动时看不到最新内容
+      const cut = s.slice(s.length - maxChars);
+      const firstSpace = cut.indexOf(" ");
+      return firstSpace > 0 && firstSpace < 18 ? cut.slice(firstSpace + 1) : cut;
+    }
+
     function renderSubtitle(data) {
       lastData = data;
-      const vi = (data?.vi || "").trim();
-      const zh = (data?.zh || "").trim();
+      const vi = tailWindow(data?.vi || "", 110);
+      const zh = tailWindow(data?.zh || "", 55);
       if (!vi && !zh) {
         box.classList.add("empty");
         return;
