@@ -2,7 +2,7 @@
 Set-Location (Split-Path -Parent $PSScriptRoot)
 
 $AppName = "瑞鹰直播越南语同传"
-$OutZip = "dist\${AppName}-Windows-x64-绿色版.zip"
+$OutZip = "dist\ry-live-translate-Windows-x64-portable.zip"
 
 Write-Host "=== [1/4] 准备 Python 构建环境 ==="
 if (!(Test-Path ".venv\Scripts\python.exe")) {

@@ -5,8 +5,8 @@ cd "$(dirname "$0")/.."
 
 ARCH="$(uname -m)"
 APP_NAME="瑞鹰直播越南语同传"
-OUT_ZIP="dist/${APP_NAME}-macOS-${ARCH}-绿色版.zip"
-OUT_DMG="dist/${APP_NAME}-macOS-${ARCH}-安装包.dmg"
+OUT_ZIP="dist/ry-live-translate-macOS-${ARCH}-portable.zip"
+OUT_DMG="dist/ry-live-translate-macOS-${ARCH}-installer.dmg"
 
 echo "=== [1/4] 准备 Python 构建环境 (${ARCH}) ==="
 if [ ! -x ".venv/bin/python" ]; then
