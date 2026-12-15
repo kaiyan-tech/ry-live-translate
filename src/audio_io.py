@@ -163,7 +163,14 @@ class CatchupAudioPlayer:
         self.output_level: float = 0.0
         self.trimmed_ms_total: float = 0.0
         self.total_received_samples: int = 0
+        self.total_emitted_samples: int = 0
         self._device_error: str | None = None
+
+    @property
+    def processed_seconds(self) -> float:
+        """已送入最终越语配音流（含 .wav 归档）的精确累计秒数，用作字幕对齐时钟。"""
+        with self._lock:
+            return round(self.total_emitted_samples / self.sample_rate, 3)
 
     @property
     def queued_ms(self) -> float:
@@ -198,34 +205,37 @@ class CatchupAudioPlayer:
     def push_pcm(self, pcm_bytes: bytes) -> None:
         if not pcm_bytes:
             return
-        # 确保偶数字节对齐 int16
         valid_len = (len(pcm_bytes) // 2) * 2
         if valid_len == 0:
             return
         arr = np.frombuffer(pcm_bytes[:valid_len], dtype=np.int16).copy()
         self.total_received_samples += arr.size
 
-        if self._wav is not None:
-            self._wav.write(arr.tobytes())
-
-        if not self.play_to_device or self._stream is None:
-            self.output_level = compute_pcm_level(arr.tobytes())
-            return
-
         with self._lock:
-            q_ms = self._queued_samples * 1000.0 / self.sample_rate
-            if self.catchup_enabled and q_ms > self.max_queue_ms_before_trim:
+            # 统一裁掉超过 160ms 的多余句间死静音，避免越语配音越拖越慢、滞后画面
+            if self.catchup_enabled:
                 arr = self._compress_silence(arr)
+            q_ms = self._queued_samples * 1000.0 / self.sample_rate
             if self.catchup_enabled and q_ms > self.max_queue_ms_before_speedup and arr.size > 480:
-                # 队列严重积压时做温和 1.12x 追赶
                 target = int(arr.size / 1.12)
                 arr = _resample_int16(arr, target)
-            if arr.size > 0:
-                self._chunks.append(arr)
-                self._queued_samples += arr.size
+
+            if arr.size == 0:
+                return
+
+            self.total_emitted_samples += arr.size
+            if self._wav is not None:
+                self._wav.write(arr.tobytes())
+
+            if not self.play_to_device or self._stream is None:
+                self.output_level = compute_pcm_level(arr.tobytes())
+                return
+
+            self._chunks.append(arr)
+            self._queued_samples += arr.size
 
     def _compress_silence(self, arr: np.ndarray) -> np.ndarray:
-        """按 40ms 帧检测并裁掉连续静音帧（保留 1 帧自然停顿），减少延迟累积。"""
+        """按 40ms 帧检测并裁掉连续死静音（最多保留 160ms 自然停顿），保持语速紧凑不拖延。"""
         frame = int(self.sample_rate * 0.04)  # 960 samples
         if arr.size < frame * 2:
             return arr
@@ -237,7 +247,7 @@ class CatchupAudioPlayer:
             rms = float(np.sqrt(np.mean(seg.astype(np.float32) ** 2))) if seg.size else 0.0
             if rms < 180.0:
                 silent_streak += 1
-                if silent_streak <= 2:
+                if silent_streak <= 4:
                     kept.append(seg)
                 else:
                     dropped_samples += seg.size

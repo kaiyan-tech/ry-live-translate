@@ -133,6 +133,7 @@ class BailianLiveTranslateClient:
         on_audio_delta: Callable[[bytes], None],
         on_subtitle_event: Callable[[dict[str, Any]], Awaitable[None]],
         on_status_change: Callable[[str, str | None], Awaitable[None]] | None = None,
+        get_audio_cursor_s: Callable[[], float] | None = None,
     ) -> None:
         self.env = env
         self.settings = settings
@@ -140,6 +141,7 @@ class BailianLiveTranslateClient:
         self.on_audio_delta = on_audio_delta
         self.on_subtitle_event = on_subtitle_event
         self.on_status_change = on_status_change
+        self.get_audio_cursor_s = get_audio_cursor_s
 
         self._audio_queue: asyncio.Queue[bytes | None] = asyncio.Queue(maxsize=200)
         self._stop_event = asyncio.Event()
@@ -156,12 +158,16 @@ class BailianLiveTranslateClient:
         self.first_audio_latency_ms: int | None = None
         self._first_audio_sent_at: float | None = None
 
-        # 追踪当前轮次的说话人与文本
+        # 追踪当前轮次的说话人、文本与越语音频时钟区间
         self._current_speaker_id: int = 1
         self._item_speaker_map: dict[str, int] = {}
         self._active_zh_text: str = ""
         self._active_vi_text: str = ""
         self._turn_start_offset_s: float = 0.0
+        self._turn_audio_start_s: float | None = None
+        self._pending_final_vi: str = ""
+        self._pending_final_zh: str = ""
+        self._has_pending_final: bool = False
 
     def start(self) -> None:
         if not self.env.api_key:
@@ -304,6 +310,16 @@ class BailianLiveTranslateClient:
                     self._active_zh_text = ""
                     self._active_vi_text = ""
 
+                elif t == "response.created":
+                    # 新一轮越语译音开始：锚定当前越语音频输出时钟作为本轮起点
+                    if self.get_audio_cursor_s is not None:
+                        self._turn_audio_start_s = self.get_audio_cursor_s()
+                    else:
+                        self._turn_audio_start_s = None
+                    self._pending_final_vi = ""
+                    self._pending_final_zh = ""
+                    self._has_pending_final = False
+
                 elif t == "conversation.item.input_audio_transcription.delta":
                     delta = evt.get("delta") or ""
                     if delta:
@@ -341,20 +357,9 @@ class BailianLiveTranslateClient:
                         )
 
                 elif t in ("response.audio_transcript.done", "response.text.done"):
-                    final_vi = (evt.get("transcript") or evt.get("text") or self._active_vi_text).strip()
-                    final_zh = self._active_zh_text.strip()
-                    end_offset = round(time.time() - (self.started_at or time.time()), 2)
-                    if final_vi or final_zh:
-                        await self.on_subtitle_event(
-                            {
-                                "kind": "final",
-                                "speaker_id": self._current_speaker_id,
-                                "zh": final_zh,
-                                "vi": final_vi,
-                                "start_s": round(self._turn_start_offset_s, 2),
-                                "end_s": end_offset,
-                            }
-                        )
+                    self._pending_final_vi = (evt.get("transcript") or evt.get("text") or self._active_vi_text).strip()
+                    self._pending_final_zh = self._active_zh_text.strip()
+                    self._has_pending_final = bool(self._pending_final_vi or self._pending_final_zh)
                     self._active_zh_text = ""
                     self._active_vi_text = ""
 
@@ -363,12 +368,44 @@ class BailianLiveTranslateClient:
                     if b64:
                         if self.first_audio_latency_ms is None and self._first_audio_sent_at is not None:
                             self.first_audio_latency_ms = int((time.time() - self._first_audio_sent_at) * 1000)
+                        if self._turn_audio_start_s is None and self.get_audio_cursor_s is not None:
+                            self._turn_audio_start_s = self.get_audio_cursor_s()
                         self.on_audio_delta(base64.b64decode(b64))
 
-                elif t == "response.done":
-                    usage = (evt.get("response") or {}).get("usage")
-                    if isinstance(usage, dict):
-                        self.usage.update_from_response_usage(usage)
+                elif t in ("response.audio.done", "response.done"):
+                    if t == "response.done":
+                        usage = (evt.get("response") or {}).get("usage")
+                        if isinstance(usage, dict):
+                            self.usage.update_from_response_usage(usage)
+                    # 在该轮全部越语音频 delta 落盘完毕后，用精确的越语音频时间区间 [start_s, end_s] 落盘字幕
+                    if self._has_pending_final:
+                        if self.get_audio_cursor_s is not None:
+                            audio_end_s = self.get_audio_cursor_s()
+                            audio_start_s = (
+                                self._turn_audio_start_s
+                                if self._turn_audio_start_s is not None
+                                else max(0.0, audio_end_s - 2.0)
+                            )
+                            start_s = round(audio_start_s, 2)
+                            end_s = round(max(audio_start_s + 0.6, audio_end_s), 2)
+                        else:
+                            start_s = round(self._turn_start_offset_s, 2)
+                            end_s = round(time.time() - (self.started_at or time.time()), 2)
+
+                        await self.on_subtitle_event(
+                            {
+                                "kind": "final",
+                                "speaker_id": self._current_speaker_id,
+                                "zh": self._pending_final_zh,
+                                "vi": self._pending_final_vi,
+                                "start_s": start_s,
+                                "end_s": end_s,
+                            }
+                        )
+                        self._has_pending_final = False
+                        self._pending_final_vi = ""
+                        self._pending_final_zh = ""
+                        self._turn_audio_start_s = None
 
                 elif t == "session.finished":
                     session_finished.set()

@@ -51,6 +51,8 @@ class LiveSessionManager:
         self._obs_active: bool = False
         self._obs_detected_record_dir: str = ""
         self._telemetry_task: asyncio.Task[None] | None = None
+        self._subtitle_dispatch_queue: asyncio.Queue[tuple[float, dict[str, Any]]] | None = None
+        self._subtitle_dispatch_task: asyncio.Task[None] | None = None
         self._started_at: float | None = None
         self._last_manifest: dict[str, Any] | None = None
 
@@ -221,8 +223,12 @@ class LiveSessionManager:
                 on_audio_delta=self._player.push_pcm,
                 on_subtitle_event=self._on_subtitle_event,
                 on_status_change=self._on_bailian_status,
+                get_audio_cursor_s=lambda: self._player.processed_seconds if self._player else 0.0,
             )
             self._client.start()
+
+            self._subtitle_dispatch_queue = asyncio.Queue(maxsize=300)
+            self._subtitle_dispatch_task = asyncio.create_task(self._subtitle_dispatch_loop())
 
             # 正式直播模式：检查并启动 OBS 双录
             if mode == "live":
@@ -309,6 +315,10 @@ class LiveSessionManager:
             if self._telemetry_task is not None:
                 self._telemetry_task.cancel()
                 self._telemetry_task = None
+            if self._subtitle_dispatch_task is not None:
+                self._subtitle_dispatch_task.cancel()
+                self._subtitle_dispatch_task = None
+            self._subtitle_dispatch_queue = None
 
             sent_seconds = 0.0
             if self._mic_source is not None:
@@ -409,6 +419,10 @@ class LiveSessionManager:
         if self._player is not None:
             self._player.stop()
             self._player = None
+        if self._subtitle_dispatch_task is not None:
+            self._subtitle_dispatch_task.cancel()
+            self._subtitle_dispatch_task = None
+        self._subtitle_dispatch_queue = None
         if self._archive is not None:
             self._archive.cleanup_temp()
             self._archive = None
@@ -424,11 +438,43 @@ class LiveSessionManager:
             {"type": "status", "data": self.get_status_snapshot()},
         )
 
+    async def _enqueue_subtitle_overlay(self, payload: dict[str, Any]) -> None:
+        """
+        根据当前越语配音队列积压时长动态对齐字幕上屏时机：
+        避免百炼文本先于 TTS 语音到达导致“字幕跑在声音前面”。
+        """
+        q_ms = self._player.queued_ms if self._player else 0.0
+        delay_s = min(6.0, max(0.0, (q_ms - 250.0) / 1000.0))
+        if self._subtitle_dispatch_queue is None or delay_s <= 0.05:
+            await self._broadcast(self._subtitle_clients, payload)
+            return
+        due_ts = time.monotonic() + delay_s
+        try:
+            self._subtitle_dispatch_queue.put_nowait((due_ts, payload))
+        except asyncio.QueueFull:
+            try:
+                self._subtitle_dispatch_queue.get_nowait()
+                self._subtitle_dispatch_queue.put_nowait((due_ts, payload))
+            except Exception:
+                pass
+
+    async def _subtitle_dispatch_loop(self) -> None:
+        try:
+            assert self._subtitle_dispatch_queue is not None
+            while True:
+                due_ts, payload = await self._subtitle_dispatch_queue.get()
+                wait_s = due_ts - time.monotonic()
+                if wait_s > 0.01:
+                    await asyncio.sleep(wait_s)
+                await self._broadcast(self._subtitle_clients, payload)
+        except asyncio.CancelledError:
+            pass
+
     async def _on_subtitle_event(self, evt: dict[str, Any]) -> None:
         kind = evt.get("kind")
         if kind == "delta":
             self._active_subtitle = evt
-            await self._broadcast(self._subtitle_clients, {"type": "delta", "data": evt})
+            await self._enqueue_subtitle_overlay({"type": "delta", "data": evt})
             await self._broadcast(self._dashboard_clients, {"type": "subtitle_delta", "data": evt})
         elif kind == "final":
             self._active_subtitle = None
@@ -442,7 +488,7 @@ class LiveSessionManager:
                 )
                 evt = {**evt, "index": entry.index}
             self._recent_subtitles.append(evt)
-            await self._broadcast(self._subtitle_clients, {"type": "final", "data": evt})
+            await self._enqueue_subtitle_overlay({"type": "final", "data": evt})
             await self._broadcast(self._dashboard_clients, {"type": "subtitle_final", "data": evt})
 
     async def _telemetry_loop(self) -> None:
