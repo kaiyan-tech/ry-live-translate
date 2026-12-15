@@ -32,10 +32,19 @@ hiddenimports = [
     "sounddevice",
     "_sounddevice_data",
     "numpy",
+    "webview",
 ]
 
-# 收集 sounddevice 的 PortAudio 动态库与数据文件（兼容 Windows / macOS 免装音频依赖）
-for pkg in ("sounddevice", "_sounddevice_data"):
+if IS_MAC:
+    hiddenimports += ["objc", "Cocoa", "WebKit", "Foundation", "AppKit", "webview.platforms.cocoa"]
+elif IS_WIN:
+    hiddenimports += ["webview.platforms.edgechromium", "webview.platforms.winforms", "clr", "pythonnet"]
+
+# 收集 sounddevice、pywebview 及平台 WebView 后端所需动态库与数据文件
+collect_pkgs = ["sounddevice", "_sounddevice_data", "webview"]
+if IS_WIN:
+    collect_pkgs += ["clr_loader", "pythonnet"]
+for pkg in collect_pkgs:
     try:
         d, b, h = collect_all(pkg)
         datas += d
@@ -100,8 +109,8 @@ if IS_MAC:
         info_plist={
             "CFBundleName": APP_NAME,
             "CFBundleDisplayName": APP_NAME,
-            "CFBundleShortVersionString": "1.0.0",
-            "CFBundleVersion": "1.0.0",
+            "CFBundleShortVersionString": "1.0.1",
+            "CFBundleVersion": "1.0.1",
             "NSHighResolutionCapable": True,
             "LSMinimumSystemVersion": "12.0",
             "NSMicrophoneUsageDescription": "瑞鹰直播越南语同传需要访问麦克风，用于采集主播中文声音并实时翻译为越南语。",

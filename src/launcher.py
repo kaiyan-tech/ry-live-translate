@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import logging
 import multiprocessing
+import os
 import socket
 import sys
 import threading
@@ -15,6 +16,8 @@ import uvicorn
 
 from src.config import DATA_DIR, LOGS_DIR, load_env_config
 from src.server import app
+
+APP_TITLE = "瑞鹰直播越南语同传"
 
 
 def _setup_logging() -> Path:
@@ -47,7 +50,7 @@ def _is_our_app_running(host: str, port: int) -> bool:
 def _pick_port(host: str, preferred: int) -> tuple[int, bool]:
     """
     返回 (port, already_running)。
-    - 若 preferred 端口上已是本程序在运行，直接复用并打开页面；
+    - 若 preferred 端口上已是本程序在运行，直接复用（避免破坏 OBS 已填好的字幕端口）；
     - 否则顺延查找第一个空闲端口，避免端口冲突闪退。
     """
     if _is_our_app_running(host, preferred):
@@ -64,15 +67,36 @@ def _pick_port(host: str, preferred: int) -> tuple[int, bool]:
     raise RuntimeError(f"端口 {preferred}~{preferred + 19} 均被占用，请关闭占用端口的程序后重试。")
 
 
-def _open_browser_when_ready(host: str, port: int) -> None:
-    url = f"http://{host}:{port}"
-    deadline = time.time() + 15.0
+def _wait_server_ready(host: str, port: int, timeout_s: float = 15.0) -> bool:
+    deadline = time.time() + timeout_s
     while time.time() < deadline:
         if _is_our_app_running(host, port):
-            webbrowser.open(url)
-            return
-        time.sleep(0.2)
-    webbrowser.open(url)
+            return True
+        time.sleep(0.15)
+    return False
+
+
+class _DesktopApi:
+    """暴露给前端的桌面窗口原生桥接（独立弹窗预览字幕等）。"""
+
+    def __init__(self, base_url: str) -> None:
+        self.base_url = base_url
+
+    def open_subtitle_preview(self) -> bool:
+        try:
+            import webview
+
+            webview.create_window(
+                "字幕效果预览（9:16 竖屏）",
+                url=f"{self.base_url}/subtitle?preview=1",
+                width=430,
+                height=760,
+                resizable=True,
+            )
+            return True
+        except Exception:
+            webbrowser.open(f"{self.base_url}/subtitle?preview=1")
+            return False
 
 
 def main() -> None:
@@ -83,23 +107,82 @@ def main() -> None:
     env = load_env_config()
     host = env.app_host or "127.0.0.1"
     port, already_running = _pick_port(host, env.app_port)
+    base_url = f"http://{host}:{port}"
 
-    if already_running:
-        logger.info("检测到服务已在 http://%s:%d 运行，直接打开控制台。", host, port)
-        webbrowser.open(f"http://{host}:{port}")
-        return
+    server: uvicorn.Server | None = None
+    srv_thread: threading.Thread | None = None
 
-    logger.info("启动瑞鹰直播越南语同传服务: http://%s:%d (数据目录: %s, 日志: %s)", host, port, DATA_DIR, log_file)
-    threading.Thread(target=_open_browser_when_ready, args=(host, port), daemon=True).start()
+    if not already_running:
+        logger.info(
+            "启动瑞鹰直播越南语同传后台服务: %s (数据目录: %s, 日志: %s)",
+            base_url,
+            DATA_DIR,
+            log_file,
+        )
+        config = uvicorn.Config(
+            app,
+            host=host,
+            port=port,
+            log_config=None,
+            access_log=False,
+        )
+        server = uvicorn.Server(config)
+        # 在子线程运行 Uvicorn 时必须禁用信号处理器，主线程交由原生桌面窗口事件循环
+        server.install_signal_handlers = lambda: None  # type: ignore[method-assign]
 
-    # log_config=None 避免 Windows --noconsole 模式下 uvicorn 访问 sys.stdout.isatty() 异常
-    uvicorn.run(
-        app,
-        host=host,
-        port=port,
-        log_config=None,
-        access_log=False,
-    )
+        def _serve() -> None:
+            try:
+                server.run()
+            except Exception as exc:
+                logger.exception("后台服务运行异常: %s", exc)
+
+        srv_thread = threading.Thread(target=_serve, name="uvicorn-server", daemon=True)
+        srv_thread.start()
+
+        if not _wait_server_ready(host, port, timeout_s=15.0):
+            logger.error("本地服务启动超时，退出。")
+            return
+    else:
+        logger.info("复用已在运行的本地服务: %s", base_url)
+
+    # 无头自动化测试可通过环境变量 RY_HEADLESS=1 跳过 GUI 窗口
+    if os.getenv("RY_HEADLESS") == "1":
+        logger.info("无头模式运行中: %s", base_url)
+        try:
+            while srv_thread is not None and srv_thread.is_alive():
+                time.sleep(0.5)
+        except KeyboardInterrupt:
+            pass
+    else:
+        try:
+            import webview
+
+            api_bridge = _DesktopApi(base_url)
+            webview.create_window(
+                APP_TITLE,
+                url=base_url,
+                width=1180,
+                height=800,
+                min_size=(960, 640),
+                js_api=api_bridge,
+            )
+            logger.info("正在打开原生桌面窗口: %s", base_url)
+            webview.start(debug=False)
+            logger.info("桌面窗口已关闭，正在安全停止后台服务...")
+        except Exception as exc:
+            logger.warning("无法打开原生桌面窗口，自动回退到系统浏览器: %s", exc)
+            webbrowser.open(base_url)
+            try:
+                while srv_thread is not None and srv_thread.is_alive():
+                    time.sleep(0.5)
+            except KeyboardInterrupt:
+                pass
+
+    if server is not None:
+        server.should_exit = True
+    if srv_thread is not None:
+        srv_thread.join(timeout=5.0)
+    logger.info("瑞鹰直播越南语同传已安全退出。")
 
 
 if __name__ == "__main__":

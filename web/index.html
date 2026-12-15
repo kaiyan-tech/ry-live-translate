@@ -155,7 +155,7 @@
       </div>
       <div class="row" style="margin-top: 12px;">
         <button class="btn" onclick="copySubtitleUrl()">复制字幕链接</button>
-        <button class="btn" onclick="window.open('/subtitle?preview=1', '_blank', 'width=430,height=760')">预览字幕效果</button>
+        <button class="btn" onclick="openSubtitlePreview()">预览字幕效果</button>
         <button class="btn" onclick="openFolder()">打开录像文件夹</button>
       </div>
 
@@ -668,10 +668,37 @@
     }
   }
 
-  function copySubtitleUrl() {
+  function openSubtitlePreview() {
+    if (window.pywebview && window.pywebview.api && window.pywebview.api.open_subtitle_preview) {
+      window.pywebview.api.open_subtitle_preview();
+      return;
+    }
+    window.open("/subtitle?preview=1", "_blank", "width=430,height=760");
+  }
+
+  async function copySubtitleUrl() {
     const url = `${location.origin}/subtitle`;
-    navigator.clipboard?.writeText(url);
-    document.getElementById("statusMessage").textContent = "字幕链接已复制，可直接粘贴到直播软件的浏览器/网页源中。";
+    let ok = false;
+    try {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        await navigator.clipboard.writeText(url);
+        ok = true;
+      }
+    } catch (_) {}
+    if (!ok) {
+      const ta = document.createElement("textarea");
+      ta.value = url;
+      ta.style.position = "fixed";
+      ta.style.opacity = "0";
+      document.body.appendChild(ta);
+      ta.focus();
+      ta.select();
+      try { ok = document.execCommand("copy"); } catch (_) {}
+      document.body.removeChild(ta);
+    }
+    document.getElementById("statusMessage").textContent = ok
+      ? "字幕链接已复制，可直接粘贴到直播软件的浏览器/网页源中。"
+      : "复制失败，请检查系统剪贴板权限。";
   }
 
   async function loadArchives() {

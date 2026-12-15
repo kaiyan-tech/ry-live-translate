@@ -66,4 +66,23 @@ jobs:
           merge-multiple: true
       - uses: softprops/action-gh-release@v2
         with:
+          name: "${{ github.ref_name }} 瑞鹰直播实时越南语同传与双视频归档工具（独立桌面窗口版）"
+          body: |
+            ## 下载指引（独立桌面窗口版，内置 Python 与 FFmpeg，无需额外安装运行环境）
+
+            ### Windows 10 / 11（64 位）
+            - **安装向导版（推荐）**：`ry-live-translate-Windows-x64-setup.exe` —— 双击下一步安装，自动创建桌面快捷方式
+            - **免安装绿色版**：`ry-live-translate-Windows-x64-portable.zip` —— 解压后双击 `瑞鹰直播越南语同传.exe`
+
+            ### macOS（Apple Silicon M1/M2/M3/M4 芯片）
+            - **拖拽安装包**：`ry-live-translate-macOS-arm64-installer.dmg` —— 打开后拖进「应用程序」
+            - **免安装绿色版**：`ry-live-translate-macOS-arm64-portable.zip` —— 解压后双击 `瑞鹰直播越南语同传.app`
+
+            ### macOS（Intel 芯片）
+            - **拖拽安装包**：`ry-live-translate-macOS-x86_64-installer.dmg`
+            - **免安装绿色版**：`ry-live-translate-macOS-x86_64-portable.zip`
+
+            ### 首次使用
+            1. 双击图标直接打开独立软件窗口，在顶部粘贴授权 **API-Key** 点「保存并启用」即可；
+            2. 关闭窗口即自动停止后台服务，无残留进程。
           files: release-assets/*
