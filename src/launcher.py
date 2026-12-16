@@ -14,10 +14,24 @@ from pathlib import Path
 
 import uvicorn
 
+# 防止越南专线/全局代理把本机 127.0.0.1 劫持导致桌面窗口白屏打不开
+def _ensure_loopback_bypass() -> None:
+    existing = os.environ.get("NO_PROXY") or os.environ.get("no_proxy") or ""
+    parts = [p.strip() for p in existing.split(",") if p.strip()]
+    for item in ("127.0.0.1", "localhost", "::1"):
+        if item not in parts:
+            parts.append(item)
+    merged = ",".join(parts)
+    os.environ["NO_PROXY"] = merged
+    os.environ["no_proxy"] = merged
+
+
+_ensure_loopback_bypass()
+
 from src.config import DATA_DIR, LOGS_DIR, load_env_config
 from src.server import app
 
-APP_TITLE = "瑞鹰直播越南语同传"
+APP_TITLE = "瑞鹰多平台直播实时同传"
 
 
 def _setup_logging() -> Path:
@@ -84,20 +98,22 @@ class _DesktopApi:
         self.main_window: object | None = None
         self.allow_close: bool = False
 
-    def open_subtitle_preview(self) -> bool:
+    def open_subtitle_preview(self, channel_id: str = "") -> bool:
+        suffix = f"?channel={channel_id}&preview=1" if channel_id else "?preview=1"
+        title = f"字幕效果预览 ({channel_id})" if channel_id else "字幕效果预览（9:16 竖屏）"
         try:
             import webview
 
             webview.create_window(
-                "字幕效果预览（9:16 竖屏）",
-                url=f"{self.base_url}/subtitle?preview=1",
+                title,
+                url=f"{self.base_url}/subtitle{suffix}",
                 width=430,
                 height=760,
                 resizable=True,
             )
             return True
         except Exception:
-            webbrowser.open(f"{self.base_url}/subtitle?preview=1")
+            webbrowser.open(f"{self.base_url}/subtitle{suffix}")
             return False
 
     def quit_app(self) -> bool:

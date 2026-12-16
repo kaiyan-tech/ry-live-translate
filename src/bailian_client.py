@@ -10,7 +10,8 @@ from typing import Any, Awaitable, Callable
 
 import websockets
 
-from .config import AppSettings, EnvConfig
+from .config import AppSettings, EnvConfig, NetworkSettings
+from .network_diag import resolve_ws_connect_kwargs
 
 logger = logging.getLogger("ry.bailian")
 
@@ -82,8 +83,10 @@ class UsageStats:
 def build_session_update_payload(
     settings: AppSettings,
     glossary_phrases: dict[str, str],
+    target_language: str | None = None,
 ) -> dict[str, Any]:
-    translation_cfg: dict[str, Any] = {"language": settings.target_language or "vi"}
+    lang = (target_language or settings.target_language or "vi").strip()
+    translation_cfg: dict[str, Any] = {"language": lang}
     if glossary_phrases:
         translation_cfg["corpus"] = {"phrases": dict(list(glossary_phrases.items())[:1000])}
 
@@ -134,9 +137,14 @@ class BailianLiveTranslateClient:
         on_subtitle_event: Callable[[dict[str, Any]], Awaitable[None]],
         on_status_change: Callable[[str, str | None], Awaitable[None]] | None = None,
         get_audio_cursor_s: Callable[[], float] | None = None,
+        target_language: str | None = None,
+        channel_id: str = "ch1",
     ) -> None:
         self.env = env
         self.settings = settings
+        self.network: NetworkSettings = settings.network
+        self.target_language = (target_language or settings.target_language or "vi").strip()
+        self.channel_id = channel_id
         self.glossary_phrases = glossary_phrases
         self.on_audio_delta = on_audio_delta
         self.on_subtitle_event = on_subtitle_event
@@ -170,8 +178,8 @@ class BailianLiveTranslateClient:
         self._has_pending_final: bool = False
 
     def start(self) -> None:
-        if not self.env.api_key:
-            raise RuntimeError("未配置 DASHSCOPE_API_KEY，请在 .env 文件中填写阿里云百炼 API-Key。")
+        if not self.env.resolve_api_key(self.network):
+            raise RuntimeError("未配置服务密钥 (API-Key)，请先在页面顶部粘贴保存。")
         self._stop_event.clear()
         self._finish_requested = False
         self.started_at = time.time()
@@ -232,17 +240,18 @@ class BailianLiveTranslateClient:
 
     async def _run_loop(self) -> None:
         backoff = 1.0
-        headers = {"Authorization": f"Bearer {self.env.api_key}"}
+        api_key = self.env.resolve_api_key(self.network)
+        ws_url = self.env.resolve_ws_url(self.network)
+        headers = {"Authorization": f"Bearer {api_key}"}
+        connect_kwargs = resolve_ws_connect_kwargs(self.network)
 
         while not self._stop_event.is_set():
             try:
                 await self._emit_status("connecting", "正在连接同传服务...")
                 async with websockets.connect(
-                    self.env.ws_url,
+                    ws_url,
                     additional_headers=headers,
-                    max_size=16 * 1024 * 1024,
-                    ping_interval=20,
-                    ping_timeout=20,
+                    **connect_kwargs,
                 ) as ws:
                     backoff = 1.0
                     await self._handle_session(ws)
@@ -275,7 +284,9 @@ class BailianLiveTranslateClient:
         logger.info("百炼会话已建立: %s", self.session_id)
 
         # 2. 发送 session.update
-        update_evt = build_session_update_payload(self.settings, self.glossary_phrases)
+        update_evt = build_session_update_payload(
+            self.settings, self.glossary_phrases, target_language=self.target_language
+        )
         await ws.send(json.dumps(update_evt, ensure_ascii=False))
 
         session_ready = asyncio.Event()

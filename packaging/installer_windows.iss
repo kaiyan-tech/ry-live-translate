@@ -1,5 +1,5 @@
 #define MyAppName "瑞鹰直播越南语同传"
-#define MyAppVersion "1.0.3"
+#define MyAppVersion "1.1.0"
 #define MyAppPublisher "Rhyln"
 #define MyAppExeName "瑞鹰直播越南语同传.exe"
 

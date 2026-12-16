@@ -14,7 +14,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
-from .config import find_ffmpeg
+from .config import LANG_LABELS, find_ffmpeg
 
 logger = logging.getLogger("ry.archive")
 
@@ -263,6 +263,33 @@ class ArchiveSession:
         self.raw_video_mp4_path = self.session_dir / f"{self.prefix}_直播原视频.mp4"
         self.dubbed_video_mp4_path = self.session_dir / f"{self.prefix}_越南语配音版.mp4"
 
+    def channel_work_paths(self, channel_id: str, channel_name: str, lang: str, multi_channel: bool) -> dict[str, Path]:
+        lang_label = LANG_LABELS.get(lang, lang)
+        safe_ch = sanitize_filename(channel_name)
+        tag = f"{safe_ch}_{lang_label}" if multi_channel else lang_label
+        srt_bi = (
+            self.session_dir / f"{self.prefix}_{tag}_双语字幕.srt"
+            if self.save_srt_files
+            else self._temp_dir / f"{channel_id}_bilingual.srt"
+        )
+        srt_only = (
+            self.session_dir / f"{self.prefix}_{tag}_字幕.srt"
+            if self.save_srt_files
+            else self._temp_dir / f"{channel_id}_only.srt"
+        )
+        wav_out = (
+            self.session_dir / f"{self.prefix}_{tag}_配音备份.wav"
+            if self.save_audio_backup_wav
+            else self._temp_dir / f"{channel_id}_audio.wav"
+        )
+        mp4_out = self.session_dir / f"{self.prefix}_{tag}配音版.mp4"
+        return {
+            "bilingual_srt": srt_bi,
+            "target_srt": srt_only,
+            "audio_wav": wav_out,
+            "dubbed_mp4": mp4_out,
+        }
+
     async def finalize_videos(
         self,
         obs_main_output: str = "",
@@ -328,20 +355,48 @@ class ArchiveSession:
         return result
 
     async def finalize_sim_videos(
-        self, source_media_path: Path, sent_seconds: float
+        self,
+        source_media_path: Path,
+        sent_seconds: float,
+        channel_outputs: list[dict[str, Path]] | None = None,
     ) -> dict[str, Any]:
         if source_media_path.suffix.lower() not in VIDEO_EXTS:
-            return {"raw_video": None, "dubbed_video": None, "notes": []}
+            return {"raw_video": None, "dubbed_videos": [], "notes": []}
         self.session_dir.mkdir(parents=True, exist_ok=True)
-        return await asyncio.to_thread(
-            compose_sim_videos,
-            source_media_path,
-            self.vi_wav_path,
-            self.vi_srt_path,
-            self.raw_video_mp4_path,
-            self.dubbed_video_mp4_path,
-            sent_seconds if sent_seconds > 1.0 else None,
-        )
+        dur = sent_seconds if sent_seconds > 1.0 else None
+
+        if not channel_outputs:
+            return await asyncio.to_thread(
+                compose_sim_videos,
+                source_media_path,
+                self.vi_wav_path,
+                self.vi_srt_path,
+                self.raw_video_mp4_path,
+                self.dubbed_video_mp4_path,
+                dur,
+            )
+
+        dubbed_list: list[str] = []
+        raw_done = False
+        for ch_paths in channel_outputs:
+            res = await asyncio.to_thread(
+                compose_sim_videos,
+                source_media_path,
+                ch_paths["audio_wav"],
+                ch_paths["target_srt"],
+                self.raw_video_mp4_path if not raw_done else (self._temp_dir / "skip_raw.mp4"),
+                ch_paths["dubbed_mp4"],
+                dur,
+            )
+            raw_done = True
+            if res.get("dubbed_video"):
+                dubbed_list.append(str(res["dubbed_video"]))
+        return {
+            "raw_video": str(self.raw_video_mp4_path),
+            "dubbed_video": dubbed_list[0] if dubbed_list else None,
+            "dubbed_videos": dubbed_list,
+            "notes": [],
+        }
 
     def commit_and_cleanup(
         self,

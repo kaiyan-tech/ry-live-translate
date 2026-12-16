@@ -1,12 +1,11 @@
 from __future__ import annotations
 
 import logging
-import shutil
 from pathlib import Path
 from typing import Any
 
 import uvicorn
-from fastapi import FastAPI, HTTPException, WebSocket, WebSocketDisconnect
+from fastapi import FastAPI, HTTPException, Query, WebSocket, WebSocketDisconnect
 from fastapi.responses import FileResponse, HTMLResponse
 from pydantic import BaseModel
 
@@ -23,6 +22,7 @@ from .config import (
     save_api_credentials,
     save_glossary,
 )
+from .network_diag import run_network_diagnostics
 from .obs_controller import ObsWebSocketClient
 from .session_manager import LiveSessionManager
 
@@ -33,12 +33,12 @@ logging.basicConfig(
 
 WEB_DIR = BUNDLE_DIR / "web"
 
-app = FastAPI(title="瑞鹰直播实时越南语同传与本地双录系统", version="1.0.0")
+app = FastAPI(title="瑞鹰多平台直播实时同传与本地归档系统", version="1.1.0")
 manager = LiveSessionManager()
 
 
 class StartSessionRequest(BaseModel):
-    title: str = "瑞鹰越南语同传直播"
+    title: str = "瑞鹰多平台直播同传"
     mode: str = "live"  # live | rehearsal | file_sim
     sim_file_path: str | None = None
     sim_max_seconds: float | None = None
@@ -48,6 +48,7 @@ class StartSessionRequest(BaseModel):
 class GlossaryUpdateRequest(BaseModel):
     phrases: dict[str, str]
     description: str | None = None
+    language: str = "vi"
 
 
 class OpenFolderRequest(BaseModel):
@@ -56,6 +57,7 @@ class OpenFolderRequest(BaseModel):
 
 class CredentialsUpdateRequest(BaseModel):
     api_key: str = ""
+    intl_api_key: str | None = None
     workspace_id: str | None = None
 
 
@@ -79,8 +81,9 @@ async def health() -> dict[str, Any]:
     env = load_env_config()
     return {
         "ok": True,
+        "version": "1.1.0",
         "state": manager.state,
-        "api_configured": bool(env.api_key),
+        "api_configured": bool(env.resolve_api_key(manager.settings.network)),
         "model": env.model,
         "ffmpeg_available": find_ffmpeg() is not None,
         "data_dir": str(DATA_DIR),
@@ -91,20 +94,36 @@ async def health() -> dict[str, Any]:
 async def get_credentials() -> dict[str, Any]:
     env = load_env_config()
     return {
-        "configured": bool(env.api_key),
+        "configured": bool(env.resolve_api_key(manager.settings.network)),
+        "beijing_configured": bool(env.api_key),
         "api_key_masked": env.api_key_masked,
+        "intl_configured": bool(env.intl_api_key),
+        "intl_api_key_masked": env.intl_api_key_masked,
         "workspace_id": env.workspace_id,
     }
 
 
 @app.put("/api/credentials")
 async def put_credentials(req: CredentialsUpdateRequest) -> dict[str, Any]:
-    env = save_api_credentials(req.api_key, req.workspace_id)
+    env = save_api_credentials(
+        api_key=req.api_key,
+        workspace_id=req.workspace_id,
+        intl_api_key=req.intl_api_key,
+    )
     return {
-        "configured": bool(env.api_key),
+        "configured": bool(env.resolve_api_key(manager.settings.network)),
+        "beijing_configured": bool(env.api_key),
         "api_key_masked": env.api_key_masked,
+        "intl_configured": bool(env.intl_api_key),
+        "intl_api_key_masked": env.intl_api_key_masked,
         "workspace_id": env.workspace_id,
     }
+
+
+@app.post("/api/network/diagnose")
+async def network_diagnose() -> dict[str, Any]:
+    env = load_env_config()
+    return await run_network_diagnostics(env, manager.settings.network)
 
 
 @app.get("/api/status")
@@ -129,14 +148,15 @@ async def put_settings(payload: AppSettings) -> dict[str, Any]:
 
 
 @app.get("/api/glossary")
-async def get_glossary() -> dict[str, Any]:
-    return load_glossary()
+async def get_glossary(lang: str = Query(default="vi")) -> dict[str, Any]:
+    return load_glossary(lang)
 
 
 @app.put("/api/glossary")
-async def put_glossary(payload: GlossaryUpdateRequest) -> dict[str, Any]:
+async def put_glossary(payload: GlossaryUpdateRequest, lang: str | None = Query(default=None)) -> dict[str, Any]:
+    target_lang = (lang or payload.language or "vi").strip().lower()
     try:
-        return save_glossary(payload.phrases, payload.description)
+        return save_glossary(payload.phrases, payload.description, lang=target_lang)
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 
@@ -195,15 +215,15 @@ async def manual_remux(req: ManualRemuxRequest) -> dict[str, Any]:
 
 
 @app.websocket("/ws/subtitle")
-async def ws_subtitle(websocket: WebSocket) -> None:
-    await manager.register_subtitle_ws(websocket)
+async def ws_subtitle(websocket: WebSocket, channel: str | None = Query(default=None)) -> None:
+    ch_key = await manager.register_subtitle_ws(websocket, channel_id=channel)
     try:
         while True:
             await websocket.receive_text()
     except WebSocketDisconnect:
-        manager.unregister_subtitle_ws(websocket)
+        manager.unregister_subtitle_ws(websocket, ch_key)
     except Exception:
-        manager.unregister_subtitle_ws(websocket)
+        manager.unregister_subtitle_ws(websocket, ch_key)
 
 
 @app.websocket("/ws/dashboard")

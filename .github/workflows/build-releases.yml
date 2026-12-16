@@ -66,23 +66,25 @@ jobs:
           merge-multiple: true
       - uses: softprops/action-gh-release@v2
         with:
-          name: "${{ github.ref_name }} 瑞鹰直播实时越南语同传与双视频归档工具（独立桌面窗口版）"
+          name: "${{ github.ref_name }} 瑞鹰多平台直播实时同传（双通道多语言 + 越南专线适配版）"
           body: |
             ## 下载指引（独立桌面窗口版，内置 Python 与 FFmpeg，无需额外安装运行环境）
+
+            ### 核心特性（v1.1.0）
+            - **双通道多平台适配**：支持同一台电脑同时适配两个直播窗口（如微信视频号 + TikTok），各自独立选择「中文原声 / 英语 / 越南语」，各自输出独立声卡与独立透明字幕链接；
+            - **中越 + 中英双语印染专业术语词库**：开播自动按语种加载对应 75 条印染术语表；
+            - **越南专线网络全适配**：防专线代理劫持白屏、强制 IPv4 优先、支持切换国内北京 / 东南亚新加坡节点及直连/系统/手动代理，内置「一键网络诊断」；
+            - **防误关保护**：点击窗口关闭默认最小化到任务栏/程序坞不断播，彻底退出请点右上角「退出软件」。
 
             ### Windows 10 / 11（64 位）
             - **安装向导版（推荐）**：`ry-live-translate-Windows-x64-setup.exe` —— 双击下一步安装，自动创建桌面快捷方式
             - **免安装绿色版**：`ry-live-translate-Windows-x64-portable.zip` —— 解压后双击 `瑞鹰直播越南语同传.exe`
 
             ### macOS（Apple Silicon M1/M2/M3/M4 芯片）
-            - **拖拽安装包**：`ry-live-translate-macOS-arm64-installer.dmg` —— 打开后拖进「应用程序」
-            - **免安装绿色版**：`ry-live-translate-macOS-arm64-portable.zip` —— 解压后双击 `瑞鹰直播越南语同传.app`
+            - **拖拽安装包**：`ry-live-translate-macOS-arm64-installer.dmg`
+            - **免安装绿色版**：`ry-live-translate-macOS-arm64-portable.zip`
 
             ### macOS（Intel 芯片）
             - **拖拽安装包**：`ry-live-translate-macOS-x86_64-installer.dmg`
             - **免安装绿色版**：`ry-live-translate-macOS-x86_64-portable.zip`
-
-            ### 首次使用
-            1. 双击图标直接打开独立软件窗口，在顶部粘贴授权 **API-Key** 点「保存并启用」即可；
-            2. 点击窗口关闭按钮默认**最小化到任务栏/程序坞**（防止直播中途误关断播），需要彻底关闭请点界面右上角「退出软件」。
           files: release-assets/*

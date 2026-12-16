@@ -7,7 +7,8 @@ from fastapi.testclient import TestClient
 
 from src.archive_manager import ArchiveSession, remux_to_mp4, sanitize_filename
 from src.bailian_client import UsageStats, build_session_update_payload
-from src.config import AppSettings
+from src.config import AppSettings, ChannelConfig, NetworkSettings, load_glossary
+from src.network_diag import resolve_ws_connect_kwargs
 from src.obs_controller import compute_obs_v5_auth
 from src.server import app
 from src.srt_writer import SrtWriter, format_srt_timestamp
@@ -97,15 +98,19 @@ def test_fastapi_routes_and_archive_session(tmp_path: Path) -> None:
 
     r_sub = client.get("/subtitle")
     assert r_sub.status_code == 200
-    assert "瑞鹰实时越南语字幕层" in r_sub.text
+    assert "瑞鹰实时翻译字幕层" in r_sub.text
 
     r_dash = client.get("/")
     assert r_dash.status_code == 200
-    assert "瑞鹰直播越南语同传" in r_dash.text
+    assert "瑞鹰多平台直播实时同传" in r_dash.text
 
-    r_gloss = client.get("/api/glossary")
-    assert r_gloss.status_code == 200
-    assert "有机硅树脂" in r_gloss.json()["phrases"]
+    r_gloss_vi = client.get("/api/glossary?lang=vi")
+    assert r_gloss_vi.status_code == 200
+    assert "有机硅树脂" in r_gloss_vi.json()["phrases"]
+
+    r_gloss_en = client.get("/api/glossary?lang=en")
+    assert r_gloss_en.status_code == 200
+    assert r_gloss_en.json()["phrases"]["有机硅树脂"] == "organic silicone resin"
 
     arch = ArchiveSession(tmp_path, title="测试场次", mode="live")
     # 未产生视频文件时，commit_and_cleanup 应自动清理不留空文件夹
@@ -121,3 +126,27 @@ def test_fastapi_routes_and_archive_session(tmp_path: Path) -> None:
     assert entry is not None and len(entry["files"]) == 2
     names = sorted(p.name for p in arch2.session_dir.iterdir())
     assert all(n.endswith(".mp4") for n in names)
+
+
+def test_dual_channel_and_network_proxy_kwargs() -> None:
+    s = AppSettings(
+        channels=[
+            ChannelConfig(id="ch1", name="微信视频号", enabled=True, language="en"),
+            ChannelConfig(id="ch2", name="TikTok", enabled=True, language="vi"),
+        ]
+    )
+    active = s.active_translation_channels()
+    assert len(active) == 2
+    assert active[0].language == "en" and active[1].language == "vi"
+    assert len(load_glossary("en")["phrases"]) >= 70
+    assert len(load_glossary("vi")["phrases"]) >= 70
+
+    kw_direct = resolve_ws_connect_kwargs(NetworkSettings(proxy_mode="direct", prefer_ipv4=True))
+    assert kw_direct["proxy"] is None
+    assert "family" in kw_direct
+
+    kw_manual = resolve_ws_connect_kwargs(
+        NetworkSettings(proxy_mode="manual", proxy_url="socks5://127.0.0.1:1080", prefer_ipv4=False)
+    )
+    assert kw_manual["proxy"] == "socks5://127.0.0.1:1080"
+    assert "family" not in kw_manual

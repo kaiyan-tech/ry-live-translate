@@ -13,6 +13,7 @@ APP_NAME = "瑞鹰直播越南语同传"
 datas = [
     (str(ROOT / "web"), "web"),
     (str(ROOT / "config" / "glossary.json"), "config"),
+    (str(ROOT / "config" / "glossary_en.json"), "config"),
     (str(ROOT / "config" / "settings.json"), "config"),
 ]
 binaries = []
@@ -33,6 +34,8 @@ hiddenimports = [
     "_sounddevice_data",
     "numpy",
     "webview",
+    "python_socks",
+    "python_socks.async_.asyncio",
 ]
 
 if IS_MAC:
@@ -109,8 +112,8 @@ if IS_MAC:
         info_plist={
             "CFBundleName": APP_NAME,
             "CFBundleDisplayName": APP_NAME,
-            "CFBundleShortVersionString": "1.0.3",
-            "CFBundleVersion": "1.0.3",
+            "CFBundleShortVersionString": "1.1.0",
+            "CFBundleVersion": "1.1.0",
             "NSHighResolutionCapable": True,
             "LSMinimumSystemVersion": "12.0",
             "NSMicrophoneUsageDescription": "瑞鹰直播越南语同传需要访问麦克风，用于采集主播中文声音并实时翻译为越南语。",

@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>瑞鹰实时越南语字幕层</title>
+  <title>瑞鹰实时翻译字幕层</title>
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; }
     html, body {
@@ -106,6 +106,7 @@
 
   <script>
     const params = new URLSearchParams(location.search);
+    const channelId = params.get("channel") || "";
     if (params.get("preview") === "1") {
       document.body.classList.add("preview-bg");
     }
@@ -189,7 +190,8 @@
 
     function connect() {
       const proto = location.protocol === "https:" ? "wss" : "ws";
-      const ws = new WebSocket(`${proto}://${location.host}/ws/subtitle`);
+      const qs = channelId ? `?channel=${encodeURIComponent(channelId)}` : "";
+      const ws = new WebSocket(`${proto}://${location.host}/ws/subtitle${qs}`);
       ws.onmessage = (e) => {
         const msg = JSON.parse(e.data);
         if (msg.subtitle_settings) {
@@ -202,9 +204,12 @@
           } else if (msg.recent && msg.recent.length > 0) {
             renderSubtitle(msg.recent[msg.recent.length - 1]);
           } else if (params.get("preview") === "1") {
+            const isEn = msg.language === "en";
             renderSubtitle({
               speaker_id: 1,
-              vi: "Nhựa silicone hữu cơ giúp tái tạo cảm giác mềm mại, đứng phom và đàn hồi cho vải.",
+              vi: isEn
+                ? "Organic silicone resin reshapes a soft, crisp and elastic handfeel for bulk fabric finishing."
+                : "Nhựa silicone hữu cơ giúp tái tạo cảm giác mềm mại, đứng phom và đàn hồi cho vải.",
               zh: "有机硅树脂重塑面料柔挺弹感，适用于针织及梭织大货后整理。"
             });
           }

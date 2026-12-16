@@ -9,6 +9,30 @@
   "audio_catchup_enabled": true,
   "max_queue_ms_before_trim": 1200,
   "max_queue_ms_before_speedup": 3200,
+  "channels": [
+    {
+      "id": "ch1",
+      "name": "微信视频号",
+      "enabled": true,
+      "language": "none",
+      "output_device": null
+    },
+    {
+      "id": "ch2",
+      "name": "TikTok",
+      "enabled": true,
+      "language": "vi",
+      "output_device": null
+    }
+  ],
+  "network": {
+    "region": "cn-beijing",
+    "custom_ws_url": "",
+    "proxy_mode": "direct",
+    "proxy_url": "",
+    "prefer_ipv4": true,
+    "connect_timeout_s": 20
+  },
   "subtitle": {
     "mode": "bilingual",
     "layout": "vertical_9_16",
@@ -34,6 +58,7 @@
   },
   "archive": {
     "root_dir": "./recordings",
-    "save_audio_backup_wav": true
+    "save_srt_files": false,
+    "save_audio_backup_wav": false
   }
 }

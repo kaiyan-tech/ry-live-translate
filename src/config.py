@@ -11,6 +11,14 @@ from typing import Any, Literal
 from dotenv import load_dotenv
 from pydantic import BaseModel, Field
 
+LANG_LABELS: dict[str, str] = {
+    "none": "中文原声（不翻译）",
+    "vi": "越南语",
+    "en": "英语",
+    "th": "泰语",
+    "id": "印尼语",
+}
+
 
 def is_frozen() -> bool:
     return bool(getattr(sys, "frozen", False))
@@ -25,10 +33,10 @@ def get_bundle_dir() -> Path:
 
 def get_data_dir() -> Path:
     """
-    可写数据目录（保存 .env、settings.json、glossary.json、recordings/、logs/）：
+    可写数据目录（保存 .env、settings.json、glossary*.json、recordings/、logs/）：
     - 源码态：项目根目录
-    - Windows 绿色包：.exe 同级目录（真正便携，拷走即用；若无写权限则回退到用户文档目录）
-    - macOS .app：统一使用 ~/Documents/瑞鹰直播越南语同传（兼容拖入 /Applications 只读目录与 Gatekeeper Translocation）
+    - Windows 绿色包：.exe 同级目录（若无写权限回退用户文档目录）
+    - macOS .app：统一使用 ~/Documents/瑞鹰直播越南语同传
     """
     override = os.getenv("RY_DATA_DIR", "").strip()
     if override:
@@ -44,7 +52,6 @@ def get_data_dir() -> Path:
         p.mkdir(parents=True, exist_ok=True)
         return p
 
-    # Windows / Linux 绿色包优先使用可执行文件同级目录
     exe_dir = Path(sys.executable).resolve().parent
     try:
         probe = exe_dir / ".write_test"
@@ -59,7 +66,7 @@ def get_data_dir() -> Path:
 
 BUNDLE_DIR = get_bundle_dir()
 DATA_DIR = get_data_dir()
-PROJECT_ROOT = BUNDLE_DIR  # 兼容既有引用
+PROJECT_ROOT = BUNDLE_DIR
 CONFIG_DIR = DATA_DIR / "config"
 SETTINGS_PATH = CONFIG_DIR / "settings.json"
 GLOSSARY_PATH = CONFIG_DIR / "glossary.json"
@@ -72,7 +79,7 @@ DEFAULT_CONFIG_DIR = BUNDLE_DIR / "config"
 def _bootstrap_data_files() -> None:
     """首次运行绿色包/安装包时，将内置默认词库和配置复制到可写数据目录。"""
     CONFIG_DIR.mkdir(parents=True, exist_ok=True)
-    for fname in ("glossary.json", "settings.json"):
+    for fname in ("glossary.json", "glossary_en.json", "settings.json"):
         target = CONFIG_DIR / fname
         default_src = DEFAULT_CONFIG_DIR / fname
         if not target.exists() and default_src.exists():
@@ -95,6 +102,30 @@ def find_ffmpeg() -> str | None:
         if c.exists() and c.is_file():
             return str(c)
     return shutil.which("ffmpeg")
+
+
+class ChannelConfig(BaseModel):
+    id: str = "ch1"
+    name: str = "微信视频号"
+    enabled: bool = True
+    language: Literal["none", "vi", "en", "th", "id"] = "none"
+    output_device: int | None = None
+
+
+def default_channels() -> list[ChannelConfig]:
+    return [
+        ChannelConfig(id="ch1", name="微信视频号", enabled=True, language="none", output_device=None),
+        ChannelConfig(id="ch2", name="TikTok", enabled=True, language="vi", output_device=None),
+    ]
+
+
+class NetworkSettings(BaseModel):
+    region: Literal["cn-beijing", "ap-southeast-1", "custom"] = "cn-beijing"
+    custom_ws_url: str = ""
+    proxy_mode: Literal["direct", "system", "manual"] = "direct"
+    proxy_url: str = ""
+    prefer_ipv4: bool = True
+    connect_timeout_s: int = Field(default=20, ge=5, le=60)
 
 
 class SubtitleSettings(BaseModel):
@@ -129,6 +160,7 @@ class ArchiveSettings(BaseModel):
 
 
 class AppSettings(BaseModel):
+    # 保留旧单通道字段用于自动迁移与向下兼容
     target_language: str = "vi"
     voice_mode: Literal["clone_always", "clone_once", "fixed"] = "clone_always"
     fixed_voice: str = "Tina"
@@ -139,13 +171,19 @@ class AppSettings(BaseModel):
     audio_catchup_enabled: bool = True
     max_queue_ms_before_trim: int = Field(default=1200, ge=300, le=10000)
     max_queue_ms_before_speedup: int = Field(default=3200, ge=800, le=20000)
+    channels: list[ChannelConfig] = Field(default_factory=default_channels)
+    network: NetworkSettings = Field(default_factory=NetworkSettings)
     subtitle: SubtitleSettings = Field(default_factory=SubtitleSettings)
     obs: ObsSettings = Field(default_factory=ObsSettings)
     archive: ArchiveSettings = Field(default_factory=ArchiveSettings)
 
+    def active_translation_channels(self) -> list[ChannelConfig]:
+        return [c for c in self.channels if c.enabled and c.language != "none"]
+
 
 class EnvConfig(BaseModel):
     api_key: str
+    intl_api_key: str = ""
     workspace_id: str
     model: str
     region: str
@@ -156,23 +194,43 @@ class EnvConfig(BaseModel):
     obs_port: int
     obs_password: str
 
+    def resolve_ws_url(self, network: NetworkSettings | None = None) -> str:
+        region = (network.region if network else self.region) or "cn-beijing"
+        if region == "custom" and network and network.custom_ws_url.strip():
+            return network.custom_ws_url.strip()
+        if region == "ap-southeast-1":
+            if self.workspace_id:
+                return f"wss://{self.workspace_id}.ap-southeast-1.maas.aliyuncs.com/api-ws/v1/realtime?model={self.model}"
+            return f"wss://dashscope-intl.aliyuncs.com/api-ws/v1/realtime?model={self.model}"
+        if self.workspace_id:
+            return f"wss://{self.workspace_id}.cn-beijing.maas.aliyuncs.com/api-ws/v1/realtime?model={self.model}"
+        return f"wss://dashscope.aliyuncs.com/api-ws/v1/realtime?model={self.model}"
+
+    def resolve_api_key(self, network: NetworkSettings | None = None) -> str:
+        region = (network.region if network else self.region) or "cn-beijing"
+        if region == "ap-southeast-1" and self.intl_api_key:
+            return self.intl_api_key
+        return self.api_key
+
     @property
     def ws_url(self) -> str:
-        if self.workspace_id:
-            if self.region == "ap-southeast-1":
-                host = f"{self.workspace_id}.ap-southeast-1.maas.aliyuncs.com"
-            else:
-                host = f"{self.workspace_id}.cn-beijing.maas.aliyuncs.com"
-            return f"wss://{host}/api-ws/v1/realtime?model={self.model}"
-        return f"wss://dashscope.aliyuncs.com/api-ws/v1/realtime?model={self.model}"
+        return self.resolve_ws_url(None)
+
+    @staticmethod
+    def _mask(key: str) -> str:
+        if not key:
+            return ""
+        if len(key) <= 10:
+            return "***"
+        return f"{key[:6]}****{key[-4:]}"
 
     @property
     def api_key_masked(self) -> str:
-        if not self.api_key:
-            return ""
-        if len(self.api_key) <= 10:
-            return "***"
-        return f"{self.api_key[:6]}****{self.api_key[-4:]}"
+        return self._mask(self.api_key)
+
+    @property
+    def intl_api_key_masked(self) -> str:
+        return self._mask(self.intl_api_key)
 
 
 def load_env_config() -> EnvConfig:
@@ -180,6 +238,7 @@ def load_env_config() -> EnvConfig:
         load_dotenv(ENV_PATH, override=True)
     return EnvConfig(
         api_key=os.getenv("DASHSCOPE_API_KEY", "").strip(),
+        intl_api_key=os.getenv("DASHSCOPE_INTL_API_KEY", "").strip(),
         workspace_id=os.getenv("DASHSCOPE_WORKSPACE_ID", "").strip(),
         model=os.getenv("BAILIAN_MODEL", "qwen3.8-livetranslate-flash-realtime").strip(),
         region=os.getenv("BAILIAN_REGION", "cn-beijing").strip(),
@@ -192,13 +251,19 @@ def load_env_config() -> EnvConfig:
     )
 
 
-def save_api_credentials(api_key: str, workspace_id: str | None = None) -> EnvConfig:
+def save_api_credentials(
+    api_key: str = "",
+    workspace_id: str | None = None,
+    intl_api_key: str | None = None,
+) -> EnvConfig:
     """在页面手填 API-Key 时安全写入 DATA_DIR/.env 并热生效。"""
     current = load_env_config()
     new_key = api_key.strip() if api_key.strip() else current.api_key
+    new_intl = intl_api_key.strip() if (intl_api_key is not None and intl_api_key.strip()) else current.intl_api_key
     new_ws = workspace_id.strip() if workspace_id is not None else current.workspace_id
     lines = [
         f"DASHSCOPE_API_KEY={new_key}",
+        f"DASHSCOPE_INTL_API_KEY={new_intl}",
         f"DASHSCOPE_WORKSPACE_ID={new_ws}",
         f"BAILIAN_MODEL={current.model}",
         f"BAILIAN_REGION={current.region}",
@@ -216,6 +281,7 @@ def save_api_credentials(api_key: str, workspace_id: str | None = None) -> EnvCo
     except Exception:
         pass
     os.environ["DASHSCOPE_API_KEY"] = new_key
+    os.environ["DASHSCOPE_INTL_API_KEY"] = new_intl
     os.environ["DASHSCOPE_WORKSPACE_ID"] = new_ws
     return load_env_config()
 
@@ -226,7 +292,21 @@ def load_settings() -> AppSettings:
         save_settings(settings)
         return settings
     data = json.loads(SETTINGS_PATH.read_text(encoding="utf-8"))
+    had_channels = "channels" in data and bool(data["channels"])
     settings = AppSettings.model_validate(data)
+    # 兼容旧版 v1.0.x 升级：保留旧单通道选好的输出声卡与目标语种到 ch2 (TikTok)
+    if not had_channels:
+        legacy_lang = settings.target_language if settings.target_language in ("vi", "en", "th", "id") else "vi"
+        settings.channels = [
+            ChannelConfig(id="ch1", name="微信视频号", enabled=True, language="none", output_device=None),
+            ChannelConfig(
+                id="ch2",
+                name="TikTok",
+                enabled=True,
+                language=legacy_lang,  # type: ignore[arg-type]
+                output_device=settings.output_device,
+            ),
+        ]
     env = load_env_config()
     if not settings.obs.password and env.obs_password:
         settings.obs.password = env.obs_password
@@ -235,6 +315,11 @@ def load_settings() -> AppSettings:
 
 def save_settings(settings: AppSettings) -> AppSettings:
     CONFIG_DIR.mkdir(parents=True, exist_ok=True)
+    # 同步旧字段以便外部兼容
+    active = settings.active_translation_channels()
+    if active:
+        settings.target_language = active[0].language
+        settings.output_device = active[0].output_device
     SETTINGS_PATH.write_text(
         json.dumps(settings.model_dump(), ensure_ascii=False, indent=2) + "\n",
         encoding="utf-8",
@@ -242,18 +327,33 @@ def save_settings(settings: AppSettings) -> AppSettings:
     return settings
 
 
-def load_glossary() -> dict[str, Any]:
-    if not GLOSSARY_PATH.exists():
-        default_src = DEFAULT_CONFIG_DIR / "glossary.json"
+def _glossary_path_for(lang: str = "vi") -> Path:
+    code = (lang or "vi").strip().lower()
+    if code == "vi":
+        return GLOSSARY_PATH
+    return CONFIG_DIR / f"glossary_{code}.json"
+
+
+def load_glossary(lang: str = "vi") -> dict[str, Any]:
+    path = _glossary_path_for(lang)
+    if not path.exists():
+        default_src = DEFAULT_CONFIG_DIR / path.name
         if default_src.exists():
             return json.loads(default_src.read_text(encoding="utf-8"))
-        return {"version": "1.0", "description": "", "phrases": {}}
-    return json.loads(GLOSSARY_PATH.read_text(encoding="utf-8"))
+        return {"version": "1.0", "language": lang, "description": "", "phrases": {}}
+    data = json.loads(path.read_text(encoding="utf-8"))
+    data.setdefault("language", lang)
+    return data
 
 
-def save_glossary(phrases: dict[str, str], description: str | None = None) -> dict[str, Any]:
+def save_glossary(
+    phrases: dict[str, str],
+    description: str | None = None,
+    lang: str = "vi",
+) -> dict[str, Any]:
     CONFIG_DIR.mkdir(parents=True, exist_ok=True)
-    current = load_glossary()
+    path = _glossary_path_for(lang)
+    current = load_glossary(lang)
     cleaned: dict[str, str] = {}
     for k, v in phrases.items():
         ks = str(k).strip()
@@ -264,10 +364,11 @@ def save_glossary(phrases: dict[str, str], description: str | None = None) -> di
         raise ValueError("术语词库最多支持 1000 条，请精简后再保存。")
     payload = {
         "version": current.get("version", "1.0"),
+        "language": lang,
         "description": description if description is not None else current.get("description", ""),
         "phrases": cleaned,
     }
-    GLOSSARY_PATH.write_text(
+    path.write_text(
         json.dumps(payload, ensure_ascii=False, indent=2) + "\n",
         encoding="utf-8",
     )
